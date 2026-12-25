@@ -68,16 +68,13 @@ pub mod wit_image;
 pub mod svg_raster;
 
 #[cfg(feature = "render")]
+pub mod diagram;
+
+#[cfg(feature = "render")]
 pub mod render;
 
 #[cfg(feature = "render")]
 pub mod wit_render;
-
-#[cfg(feature = "diagram")]
-pub mod diagram;
-
-#[cfg(feature = "diagram")]
-pub mod wit_diagram;
 
 #[cfg(all(test, feature = "all"))]
 mod tests;

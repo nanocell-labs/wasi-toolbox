@@ -18,8 +18,7 @@ export type OfficeCommandGroup =
   | 'ical'
   | 'chart'
   | 'image'
-  | 'render'
-  | 'diagram';
+  | 'render';
 
 /** Role-oriented preset bundles for one-line selective registration. */
 export type OfficeToolboxPreset = 'docs' | 'data' | 'comms' | 'media' | 'all';
@@ -46,7 +45,7 @@ export const OFFICE_TOOLBOX_PRESETS: Readonly<
   docs: Object.freeze(['docx', 'pptx', 'pdf', 'office', 'render'] as const),
   data: Object.freeze(['excel', 'chart', 'pdf', 'office'] as const),
   comms: Object.freeze(['email', 'ical', 'pdf', 'office'] as const),
-  media: Object.freeze(['chart', 'image', 'pdf', 'render', 'diagram'] as const),
+  media: Object.freeze(['chart', 'image', 'pdf', 'render'] as const),
   all: Object.freeze([
     'excel',
     'docx',
@@ -58,7 +57,6 @@ export const OFFICE_TOOLBOX_PRESETS: Readonly<
     'chart',
     'image',
     'render',
-    'diagram',
   ] as const),
 });
 
@@ -146,17 +144,9 @@ export const OFFICE_TOOLBOX_MANIFEST: OfficeToolboxManifest = Object.freeze({
       id: 'render',
       wasmFile: 'render.wasm',
       componentName: 'nanocell-office-render',
-      commands: Object.freeze(['pdftoppm', 'rsvg-convert', 'resvg']),
-      aliases: Object.freeze([]),
-      witInterface: 'nanocell:office/render@0.1.0',
-    }),
-    diagram: Object.freeze({
-      id: 'diagram',
-      wasmFile: 'diagram.wasm',
-      componentName: 'nanocell-office-diagram',
-      commands: Object.freeze(['mmdc', 'dot']),
+      commands: Object.freeze(['pdftoppm', 'rsvg-convert', 'resvg', 'mmdc', 'dot']),
       aliases: Object.freeze(['mmdr', 'mermaid', 'neato', 'fdp', 'sfdp', 'twopi', 'circo']),
-      witInterface: 'nanocell:office/diagram@0.1.0',
+      witInterface: 'nanocell:office/render@0.1.0',
     }),
   }),
 });
