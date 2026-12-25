@@ -1,19 +1,8 @@
 use lexopt::prelude::*;
 use std::fs::{self, File};
 use std::io::{self, BufReader, BufWriter, Read, Write};
-use std::process;
 
-fn main() {
-    nanocell_init_cwd::init_cwd();
-    match run() {
-        Ok(0) => {}
-        Ok(code) => process::exit(code),
-        Err(err) => {
-            let _ = writeln!(io::stderr(), "strings: {err}");
-            process::exit(1);
-        }
-    }
-}
+use crate::common::{CliErr, CliResult};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Radix {
@@ -421,9 +410,12 @@ fn print_help() {
     );
 }
 
-fn run() -> Result<i32, String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let opts = parse_args(&args)?;
+pub fn run_strings(args: &[String]) -> CliResult {
+    run(args).map_err(CliErr::msg)
+}
+
+fn run(args: &[String]) -> Result<i32, String> {
+    let opts = parse_args(args)?;
 
     if opts.show_help {
         print_help();

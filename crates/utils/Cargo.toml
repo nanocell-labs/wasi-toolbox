@@ -5,14 +5,21 @@ name = "nanocell-utils"
 version = "0.3.0"
 edition = "2024"
 license = "MIT"
-description = "Pure-Rust WASI 0.3 multicall text, encoding, inspection, and patching CLI (iconv, dos2unix, unix2dos, jo, gron, patch, file, xxd, column, rev) for Nanocell and WASI 0.3 runtimes"
+description = "Pure-Rust WASI 0.3 multicall CLI suite (iconv, dos2unix, unix2dos, jo, gron, patch, file, xxd, column, rev, strings, tree, envsubst, uuidgen, ulid, urlencode, urldecode, semver) for Nanocell and WASI 0.3 runtimes"
 
 [dependencies]
 diffy = "0.5"
 encoding_rs = "0.8"
+form_urlencoded = "1"
+glob-match = "0.2"
 lexopt = "0.3"
 nanocell-init-cwd = { path = "../init-cwd" }
+percent-encoding = "2"
+semver = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
+shellexpand = { version = "3", default-features = false, features = ["base-0"] }
+ulid = { version = "3", features = ["uuid"] }
+uuid = { version = "1", features = ["v4", "v7", "v5"] }
 
 [profile.release]
 opt-level = "s"
