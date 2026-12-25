@@ -16,10 +16,16 @@ on:
         required: false
         type: string
         default: ''
+      publish_oci:
+        description: 'Publish WASI 0.3 WIT packages & all 28 components to GHCR via `wkg oci push`'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
   id-token: write
+  packages: write
 
 jobs:
   publish:
@@ -76,11 +82,31 @@ jobs:
             node scripts/fetch-toolbox.mjs --suite all --track "$MINOR_TRACK" --fallback-previous --sync-manifests
           fi
 
-      - name: Verify all 26 WASI 0.3 components
+      - name: Verify all 28 WASI 0.3 components
         run: |
           node scripts/package-toolbox.mjs --verify-only
           node packages/toolbox-office/scripts/build-wasm.mjs --verify-only
           node packages/toolbox-typst/scripts/build-wasm.mjs --verify-only
+
+      - name: Install wasm-tools & wkg for Component Model validation & OCI publishing
+        run: |
+          WASM_TOOLS_VER="1.264.0"
+          WKG_VER="0.16.3"
+          curl -fsSL "https://github.com/bytecodealliance/wasm-tools/releases/download/v${WASM_TOOLS_VER}/wasm-tools-${WASM_TOOLS_VER}-x86_64-linux.tar.gz" \
+            | tar -xz -C /tmp
+          install -m 755 "/tmp/wasm-tools-${WASM_TOOLS_VER}-x86_64-linux/wasm-tools" /usr/local/bin/wasm-tools
+          curl -fsSL "https://github.com/bytecodealliance/wasm-pkg-tools/releases/download/v${WKG_VER}/wkg-x86_64-unknown-linux-gnu" \
+            -o /usr/local/bin/wkg
+          chmod +x /usr/local/bin/wkg
+          wasm-tools --version
+          wkg --version
+
+      - name: Validate all 28 WASI 0.3 components & build WIT packages
+        run: |
+          for f in packages/toolbox/wasm/*.wasm packages/toolbox-office/wasm/*.wasm packages/toolbox-typst/wasm/*.wasm; do
+            wasm-tools validate "$f"
+          done
+          node scripts/publish-toolbox-oci.mjs --build-wit-only --strict-validate --out-dir dist/wit
 
       - name: Install, build, typecheck, and test
         run: |
@@ -120,6 +146,43 @@ jobs:
           fi
           pnpm -r publish --access public --no-git-checks $PROVENANCE_FLAG $TAG_FLAG
 
+      - name: Publish WASI 0.3 WIT packages & components to GHCR (wkg OCI dry-run)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && inputs.publish_oci }}
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          LATEST_FLAG=""
+          if [[ "$RELEASE_VERSION" == *"-"* ]]; then
+            LATEST_FLAG="--no-latest"
+          fi
+          node scripts/publish-toolbox-oci.mjs \
+            --version "$RELEASE_VERSION" \
+            --strict-validate \
+            --dry-run \
+            $LATEST_FLAG \
+            --out-dir dist/wit
+
+      - name: Publish WASI 0.3 WIT packages & components to GHCR (wkg OCI)
+        if: >-
+          ${{
+            !(github.event_name == 'workflow_dispatch' && inputs.dry_run) &&
+            (github.event_name != 'workflow_dispatch' || inputs.publish_oci)
+          }}
+        env:
+          WKG_OCI_USERNAME: ${{ github.actor }}
+          WKG_OCI_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          LATEST_FLAG=""
+          if [[ "$RELEASE_VERSION" == *"-"* ]]; then
+            LATEST_FLAG="--no-latest"
+          fi
+          node scripts/publish-toolbox-oci.mjs \
+            --version "$RELEASE_VERSION" \
+            --strict-validate \
+            $LATEST_FLAG \
+            --out-dir dist/wit
+
       - name: Create GitHub Release
         if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
         env:
@@ -131,6 +194,8 @@ jobs:
             PRERELEASE_FLAG="--prerelease"
           fi
           gh release create "$GITHUB_REF_NAME" \
+            dist/wit/*.wasm \
+            dist/wit/oci-manifest.json \
             --title "$GITHUB_REF_NAME" \
             $PRERELEASE_FLAG \
             --generate-notes

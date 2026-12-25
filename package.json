@@ -14,9 +14,12 @@
     "build:toolbox:wasm": "node scripts/build-toolbox-wasm.mjs --all",
     "optimize:wasm": "node scripts/optimize-toolbox-wasm.mjs",
     "package:toolbox": "node scripts/package-toolbox.mjs",
+    "publish:toolbox:oci": "node scripts/publish-toolbox-oci.mjs",
     "toolbox:fetch": "node scripts/fetch-toolbox.mjs",
     "verify:toolbox": "node scripts/package-toolbox.mjs --verify-only",
     "verify:toolbox:all": "node scripts/package-toolbox.mjs --verify-only && pnpm --filter @nanocell/toolbox-office verify:wasm && pnpm --filter @nanocell/toolbox-typst verify:wasm",
+    "verify:wit": "node scripts/publish-toolbox-oci.mjs --build-wit-only --strict-validate",
+    "verify:wac": "node scripts/verify-wac-compose.mjs",
     "version:wasi": "node scripts/set-wasi-version.mjs"
   },
   "devDependencies": {

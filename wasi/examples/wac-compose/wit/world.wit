@@ -1,0 +1,6 @@
+package nanocell:wac-demo@0.1.0;
+
+world wac-demo {
+    import nanocell:office/chart@0.1.0;
+    import nanocell:office/diagram@0.1.0;
+}

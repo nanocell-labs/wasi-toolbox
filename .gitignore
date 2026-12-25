@@ -2,6 +2,9 @@ node_modules/
 dist/
 target/
 wasi/*/target/
+wasi/examples/*/target/
+wasi/examples/*/wit/deps/
+wasi/examples/*/wkg.lock
 *.tsbuildinfo
 .DS_Store
 *.log
