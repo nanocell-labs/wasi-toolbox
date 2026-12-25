@@ -12,8 +12,8 @@
  *     `toolbox-v0.3.1`, `toolbox-v0.3.2`, ...) without requiring a Nanocell bump.
  *
  * Suites:
- *   - `base`   -> `packages/toolbox/wasm/`        (15 core WASI 0.3 components)
- *   - `office` -> `packages/toolbox-office/wasm/` (9 office/pdf/media components)
+ *   - `base`   -> `packages/toolbox/wasm/`        (14 core WASI 0.3 CLI components)
+ *   - `office` -> `packages/toolbox-office/wasm/` (11 office/pdf/media components)
  *   - `typst`  -> `packages/toolbox-typst/wasm/`  (1 typst component)
  *   - `all`    -> all three suites (default)
  *
@@ -37,7 +37,8 @@ function resolveDefaultTrack() {
   return m ? `${m[1]}.${m[2]}` : '0.0';
 }
 
-const DEFAULT_REPO = process.env.NANOCELL_TOOLBOX_REPO || 'nanocell-labs/nanocell';
+const DEFAULT_REPO = process.env.NANOCELL_TOOLBOX_REPO || 'nanocell-labs/wasi-toolbox';
+const LEGACY_FALLBACK_REPO = 'nanocell-labs/nanocell';
 const DEFAULT_TRACK = resolveDefaultTrack();
 const STAMP_FILE = '.toolbox-sha256';
 
@@ -47,7 +48,7 @@ const SUITES = {
     assetPattern: /^nanocell-toolbox-(?!office-|typst-).+\.tar\.gz$/,
     destDir: path.join(repoRoot, 'packages/toolbox/wasm'),
     manifestPath: null,
-    expectedCount: 15,
+    expectedCount: 14,
   },
   office: {
     assetPrefix: 'nanocell-toolbox-office-',
@@ -183,13 +184,16 @@ function buildAuthHeaders() {
   return headers;
 }
 
-async function resolveTagForTrack(repo, track, allowFallback) {
+async function resolveTagForTrack(repo, track, allowFallback, { ignoreNotFound = false } = {}) {
   const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100`, {
     headers: {
       ...buildAuthHeaders(),
       Accept: 'application/vnd.github+json',
     },
   });
+  if (res.status === 404 && ignoreNotFound) {
+    return null;
+  }
   if (!res.ok) {
     throw new Error(
       `HTTP ${res.status} querying releases for ${repo} to resolve track 'toolbox-v${track}.*'`
@@ -346,9 +350,22 @@ async function main() {
     syncManifests,
   } = parseArgs(process.argv.slice(2));
 
+  let resolvedRepo = repo;
   let tag = explicitTag;
   if (!fromDir && !tag) {
-    tag = await resolveTagForTrack(repo, track, allowFallback);
+    tag = await resolveTagForTrack(resolvedRepo, track, allowFallback, {
+      ignoreNotFound: resolvedRepo !== LEGACY_FALLBACK_REPO,
+    });
+    if (!tag && resolvedRepo !== LEGACY_FALLBACK_REPO) {
+      const legacyTag = await resolveTagForTrack(LEGACY_FALLBACK_REPO, track, allowFallback);
+      if (legacyTag) {
+        console.log(
+          `[fetch-toolbox] No toolbox release in ${resolvedRepo} yet; bootstrapping baseline from ${LEGACY_FALLBACK_REPO}@${legacyTag}.`
+        );
+        resolvedRepo = LEGACY_FALLBACK_REPO;
+        tag = legacyTag;
+      }
+    }
     if (!tag) {
       if (allowMissing) {
         console.log(
@@ -366,7 +383,7 @@ async function main() {
   try {
     let checksums = null;
     const baseUrl = tag
-      ? `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}`
+      ? `https://github.com/${resolvedRepo}/releases/download/${encodeURIComponent(tag)}`
       : null;
 
     if (fromDir) {
@@ -458,6 +475,12 @@ async function main() {
       }
 
       const count = installFromArchive(archivePath, spec.destDir, actualSha);
+      if (suiteName === 'base') {
+        const legacyBrush = path.join(spec.destDir, 'brush.wasm');
+        if (fs.existsSync(legacyBrush)) {
+          fs.unlinkSync(legacyBrush);
+        }
+      }
       console.log(
         `[fetch-toolbox] (${suiteName}) installed ${count} .wasm components (${actualSha.slice(0, 12)}) -> ${path.relative(repoRoot, spec.destDir)}`
       );

@@ -32,10 +32,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/nanocell-labs/nanocell.git",
+    "url": "https://github.com/nanocell-labs/wasi-toolbox.git",
     "directory": "packages/toolbox-office"
   },
-  "homepage": "https://github.com/nanocell-labs/nanocell#readme",
+  "homepage": "https://github.com/nanocell-labs/wasi-toolbox/tree/main/packages/toolbox-office#readme",
+  "bugs": {
+    "url": "https://github.com/nanocell-labs/wasi-toolbox/issues"
+  },
   "publishConfig": {
     "access": "public"
   }

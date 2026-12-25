@@ -12,7 +12,6 @@
  *   node scripts/build-toolbox-wasm.mjs --component find
  *   node scripts/build-toolbox-wasm.mjs --component curl --toolchain nightly-2026-10-01
  *   node scripts/build-toolbox-wasm.mjs --all --out-dir dist/toolbox-overrides
- *   node scripts/build-toolbox-wasm.mjs --component brush --brush-dir ../brush
  */
 
 import * as fs from 'node:fs';
@@ -96,14 +95,6 @@ const COMPONENTS = {
     builtPath: 'target/wasm32-wasip3/release/xh-wasi.wasm',
     inRepoDefault: true,
   },
-  brush: {
-    outputName: 'brush.wasm',
-    manifestPath: 'wasi/brush/Cargo.toml',
-    extraCargoArgs: [],
-    rustflags: null,
-    builtPath: 'wasi/brush/target/wasm32-wasip3/release/nanocell-brush-probe.wasm',
-    inRepoDefault: false,
-  },
 };
 
 function verifyWasmFile(filePath) {
@@ -123,7 +114,7 @@ function verifyWasmFile(filePath) {
   }
 }
 
-async function buildComponent(name, { toolchain, outDir, brushDir, wasmOptTool }) {
+async function buildComponent(name, { toolchain, outDir, wasmOptTool }) {
   const spec = COMPONENTS[name];
   if (!spec) {
     throw new Error(
@@ -131,68 +122,37 @@ async function buildComponent(name, { toolchain, outDir, brushDir, wasmOptTool }
     );
   }
 
-  const manifestAbs = path.join(repoRoot, spec.manifestPath);
-  let originalBrushManifest = null;
+  const cargoArgs = [];
+  if (toolchain) {
+    cargoArgs.push(`+${toolchain}`);
+  }
+  cargoArgs.push(
+    'build',
+    '--manifest-path',
+    spec.manifestPath,
+    '--target',
+    WASM_TARGET,
+    '--release',
+    '--config',
+    'profile.release.opt-level="s"',
+    '--config',
+    'profile.release.lto=true',
+    '--config',
+    'profile.release.codegen-units=1',
+    '--config',
+    'profile.release.strip=true',
+    '--config',
+    'profile.release.panic="abort"',
+    ...spec.extraCargoArgs
+  );
 
-  if (name === 'brush' && brushDir) {
-    const resolvedBrushDir = path.resolve(repoRoot, brushDir);
-    const coreDir = path.join(resolvedBrushDir, 'brush-core');
-    const builtinsDir = path.join(resolvedBrushDir, 'brush-builtins');
-    if (!fs.existsSync(coreDir) || !fs.existsSync(builtinsDir)) {
-      throw new Error(
-        `--brush-dir '${resolvedBrushDir}' must contain both 'brush-core' and 'brush-builtins'.`
-      );
-    }
-    const manifestDir = path.dirname(manifestAbs);
-    const relCore = path.relative(manifestDir, coreDir).split(path.sep).join('/');
-    const relBuiltins = path.relative(manifestDir, builtinsDir).split(path.sep).join('/');
-    originalBrushManifest = fs.readFileSync(manifestAbs, 'utf8');
-    const patched = originalBrushManifest
-      .replace(/brush-core\s*=\s*\{\s*path\s*=\s*"[^"]+"\s*\}/, `brush-core = { path = "${relCore}" }`)
-      .replace(
-        /brush-builtins\s*=\s*\{\s*path\s*=\s*"[^"]+"\s*\}/,
-        `brush-builtins = { path = "${relBuiltins}" }`
-      );
-    fs.writeFileSync(manifestAbs, patched, 'utf8');
+  const env = { ...process.env };
+  if (spec.rustflags) {
+    env.RUSTFLAGS = env.RUSTFLAGS ? `${env.RUSTFLAGS} ${spec.rustflags}` : spec.rustflags;
   }
 
-  try {
-    const cargoArgs = [];
-    if (toolchain) {
-      cargoArgs.push(`+${toolchain}`);
-    }
-    cargoArgs.push(
-      'build',
-      '--manifest-path',
-      spec.manifestPath,
-      '--target',
-      WASM_TARGET,
-      '--release',
-      '--config',
-      'profile.release.opt-level="s"',
-      '--config',
-      'profile.release.lto=true',
-      '--config',
-      'profile.release.codegen-units=1',
-      '--config',
-      'profile.release.strip=true',
-      '--config',
-      'profile.release.panic="abort"',
-      ...spec.extraCargoArgs
-    );
-
-    const env = { ...process.env };
-    if (spec.rustflags) {
-      env.RUSTFLAGS = env.RUSTFLAGS ? `${env.RUSTFLAGS} ${spec.rustflags}` : spec.rustflags;
-    }
-
-    console.log(`[build-toolbox-wasm] (${name}) cargo ${cargoArgs.join(' ')}`);
-    runCommand('cargo', cargoArgs, { cwd: repoRoot, env });
-  } finally {
-    if (originalBrushManifest !== null) {
-      fs.writeFileSync(manifestAbs, originalBrushManifest, 'utf8');
-    }
-  }
+  console.log(`[build-toolbox-wasm] (${name}) cargo ${cargoArgs.join(' ')}`);
+  runCommand('cargo', cargoArgs, { cwd: repoRoot, env });
 
   const builtAbs = path.join(repoRoot, spec.builtPath);
   if (!fs.existsSync(builtAbs)) {
@@ -227,7 +187,6 @@ let listOnly = false;
 let noOpt = false;
 let toolchain = 'nightly';
 let outDir = path.join(repoRoot, 'packages/toolbox/wasm');
-let brushDir = null;
 
 for (let i = 0; i < argv.length; i++) {
   const arg = argv[i];
@@ -246,11 +205,9 @@ for (let i = 0; i < argv.length; i++) {
     toolchain = argv[++i];
   } else if (arg === '--out-dir' && i + 1 < argv.length) {
     outDir = path.resolve(repoRoot, argv[++i]);
-  } else if (arg === '--brush-dir' && i + 1 < argv.length) {
-    brushDir = argv[++i];
   } else if (arg === '--help' || arg === '-h') {
     console.log(
-      'Usage: node scripts/build-toolbox-wasm.mjs (--component <name> | --all | --list) [--no-opt] [--toolchain <nightly>] [--out-dir <dir>] [--brush-dir <dir>]'
+      'Usage: node scripts/build-toolbox-wasm.mjs (--component <name> | --all | --list) [--no-opt] [--toolchain <nightly>] [--out-dir <dir>]'
     );
     process.exit(0);
   } else {
@@ -287,5 +244,5 @@ if (!noOpt && !wasmOptTool) {
 }
 
 for (const name of targets) {
-  await buildComponent(name, { toolchain, outDir, brushDir, wasmOptTool });
+  await buildComponent(name, { toolchain, outDir, wasmOptTool });
 }

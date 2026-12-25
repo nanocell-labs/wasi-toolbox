@@ -1,0 +1,136 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build, verify, test, and run pnpm publish --dry-run without publishing'
+        required: false
+        type: boolean
+        default: true
+      toolbox_tag:
+        description: 'Optional exact toolbox-v<x>.<y>.<z> tag to lock; defaults to latest in track'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish @nanocell/toolbox{,-office,-typst}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Verify tag matches package versions
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            TAG_VER="${REF_NAME#v}"
+            if [[ "$TAG_VER" != "$VER" ]]; then
+              echo "Tag version ($TAG_VER) does not match root package.json version ($VER)" >&2
+              exit 1
+            fi
+          fi
+          for p in packages/toolbox/package.json packages/toolbox-office/package.json packages/toolbox-typst/package.json; do
+            PV=$(node -p "require('./$p').version")
+            if [[ "$PV" != "$VER" ]]; then
+              echo "$p version ($PV) does not match root version ($VER)" >&2
+              exit 1
+            fi
+          done
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: $VER"
+
+      - name: Fetch locked WASI 0.3 toolboxes & stamp manifests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NANOCELL_TOOLBOX_REPO: ${{ github.repository }}
+          INPUT_TOOLBOX_TAG: ${{ inputs.toolbox_tag }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if [[ -n "$INPUT_TOOLBOX_TAG" ]]; then
+            node scripts/fetch-toolbox.mjs --suite all --tag "$INPUT_TOOLBOX_TAG" --sync-manifests
+          else
+            MINOR_TRACK=$(node -p "const m = /^(\d+\.\d+)/.exec(process.env.RELEASE_VERSION); if (!m) process.exit(1); m[1]")
+            node scripts/fetch-toolbox.mjs --suite all --track "$MINOR_TRACK" --fallback-previous --sync-manifests
+          fi
+
+      - name: Verify all 26 WASI 0.3 components
+        run: |
+          node scripts/package-toolbox.mjs --verify-only
+          node packages/toolbox-office/scripts/build-wasm.mjs --verify-only
+          node packages/toolbox-typst/scripts/build-wasm.mjs --verify-only
+
+      - name: Install, build, typecheck, and test
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm typecheck
+          pnpm test
+
+      - name: Publish packages to npm (dry-run)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          TAG_FLAG=""
+          if [[ "$RELEASE_VERSION" == *"-"* ]]; then
+            TAG_FLAG="--tag next"
+          fi
+          pnpm -r publish --access public --no-git-checks --dry-run $TAG_FLAG
+
+      - name: Publish packages to npm
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [[ -n "$NPM_TOKEN" ]]; then
+            echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
+          fi
+          TAG_FLAG=""
+          if [[ "$RELEASE_VERSION" == *"-"* ]]; then
+            TAG_FLAG="--tag next"
+          fi
+          PROVENANCE_FLAG=""
+          if [[ "$REPO_PRIVATE" == "false" ]]; then
+            PROVENANCE_FLAG="--provenance"
+          fi
+          pnpm -r publish --access public --no-git-checks $PROVENANCE_FLAG $TAG_FLAG
+
+      - name: Create GitHub Release
+        if: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          PRERELEASE_FLAG=""
+          if [[ "$RELEASE_VERSION" == *"-"* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            $PRERELEASE_FLAG \
+            --generate-notes

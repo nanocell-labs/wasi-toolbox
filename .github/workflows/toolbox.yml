@@ -48,16 +48,6 @@ on:
         required: false
         type: string
         default: 'nightly'
-      brush_repo:
-        description: 'Optional GitHub repo (owner/name) to rebuild brush.wasm (e.g. reubeno/brush)'
-        required: false
-        type: string
-        default: ''
-      brush_ref:
-        description: 'Git ref (branch/tag/SHA) to check out when brush_repo is specified'
-        required: false
-        type: string
-        default: 'main'
       publish_prerelease:
         description: 'Publish next immutable `toolbox-v<x>.<y>.<z>` GitHub Pre-release (auto-increments z)'
         required: false
@@ -88,15 +78,12 @@ jobs:
       office_components: ${{ steps.plan.outputs.office_components }}
       build_typst: ${{ steps.plan.outputs.build_typst }}
       upstream_components: ${{ steps.plan.outputs.upstream_components }}
-      build_brush: ${{ steps.plan.outputs.build_brush }}
       toolchain: ${{ steps.plan.outputs.toolchain }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-        env:
-          GIT_DEFAULT_HASH: sha256
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -113,7 +100,6 @@ jobs:
           INPUT_SCOPE: ${{ inputs.scope }}
           INPUT_COMPONENTS: ${{ inputs.components }}
           INPUT_TOOLCHAIN: ${{ inputs.nightly_toolchain }}
-          INPUT_BRUSH_REPO: ${{ inputs.brush_repo }}
         run: node scripts/plan-toolbox-build.mjs --mode toolbox --github-output "$GITHUB_OUTPUT"
 
   build-base:
@@ -124,8 +110,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        env:
-          GIT_DEFAULT_HASH: sha256
 
       - name: Setup WASI 0.3 toolchain
         uses: ./.github/actions/setup-wasi-toolchain
@@ -166,8 +150,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        env:
-          GIT_DEFAULT_HASH: sha256
 
       - name: Setup WASI 0.3 toolchain
         uses: ./.github/actions/setup-wasi-toolchain
@@ -202,8 +184,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        env:
-          GIT_DEFAULT_HASH: sha256
 
       - name: Setup WASI 0.3 toolchain
         uses: ./.github/actions/setup-wasi-toolchain
@@ -236,8 +216,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        env:
-          GIT_DEFAULT_HASH: sha256
 
       - name: Setup WASI 0.3 toolchain
         uses: ./.github/actions/setup-wasi-toolchain
@@ -285,56 +263,11 @@ jobs:
           path: dist/toolbox-overrides/upstream/*.wasm
           if-no-files-found: error
 
-  build-brush:
-    name: Build Brush WASI 0.3
-    needs: [detect]
-    if: ${{ needs.detect.outputs.build_brush == 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout nanocell
-        uses: actions/checkout@v4
-        with:
-          path: nanocell
-        env:
-          GIT_DEFAULT_HASH: sha256
-
-      - name: Checkout brush source
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ inputs.brush_repo }}
-          ref: ${{ inputs.brush_ref || 'main' }}
-          path: brush
-
-      - name: Setup WASI 0.3 toolchain
-        uses: ./nanocell/.github/actions/setup-wasi-toolchain
-        with:
-          toolchain: ${{ needs.detect.outputs.toolchain }}
-          cache-key: toolbox-brush
-          workspaces: nanocell/wasi/brush
-
-      - name: Cross-compile & optimize brush.wasm
-        working-directory: nanocell
-        env:
-          NIGHTLY_TOOLCHAIN: ${{ needs.detect.outputs.toolchain }}
-        run: |
-          node scripts/build-toolbox-wasm.mjs \
-            --component brush \
-            --brush-dir ../brush \
-            --toolchain "$NIGHTLY_TOOLCHAIN" \
-            --out-dir dist/toolbox-overrides/brush
-
-      - name: Upload built brush.wasm
-        uses: actions/upload-artifact@v4
-        with:
-          name: toolbox-wasm-brush
-          path: nanocell/dist/toolbox-overrides/brush/brush.wasm
-          if-no-files-found: error
-
   assemble-and-publish:
     name: Assemble & Publish Versioned Toolbox
     permissions:
       contents: write
-    needs: [detect, build-base, build-office, build-typst, build-upstream, build-brush]
+    needs: [detect, build-base, build-office, build-typst, build-upstream]
     if: >-
       ${{
         !failure() && !cancelled() &&
@@ -342,15 +275,12 @@ jobs:
         (needs.build-base.result == 'success' || needs.build-base.result == 'skipped') &&
         (needs.build-office.result == 'success' || needs.build-office.result == 'skipped') &&
         (needs.build-typst.result == 'success' || needs.build-typst.result == 'skipped') &&
-        (needs.build-upstream.result == 'success' || needs.build-upstream.result == 'skipped') &&
-        (needs.build-brush.result == 'success' || needs.build-brush.result == 'skipped')
+        (needs.build-upstream.result == 'success' || needs.build-upstream.result == 'skipped')
       }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        env:
-          GIT_DEFAULT_HASH: sha256
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -393,14 +323,14 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Resolved next toolbox release: $TAG (track v${TRACK}.x, version $VER)"
 
-      - name: Fetch latest existing toolbox baseline (current x.y track or previous track)
+      - name: Fetch latest existing toolbox baseline (falls back to nanocell-labs/nanocell for bootstrap)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NANOCELL_TOOLBOX_REPO: ${{ github.repository }}
           TOOLBOX_TRACK: ${{ steps.ver.outputs.track }}
         run: node scripts/fetch-toolbox.mjs --suite all --track "$TOOLBOX_TRACK" --fallback-previous --allow-missing
 
-      - name: Download newly built base / upstream / brush components
+      - name: Download newly built base / office / typst / upstream components
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -408,10 +338,10 @@ jobs:
           merge-multiple: false
           path: dist/toolbox-overrides
 
-      - name: Merge rebuilt .wasm overrides and verify all 25 components
+      - name: Merge rebuilt .wasm overrides and verify all 26 components
         run: |
           mkdir -p packages/toolbox/wasm packages/toolbox-office/wasm packages/toolbox-typst/wasm
-          for dir in toolbox-wasm-base toolbox-wasm-upstream toolbox-wasm-brush; do
+          for dir in toolbox-wasm-base toolbox-wasm-upstream; do
             if compgen -G "dist/toolbox-overrides/${dir}/*.wasm" > /dev/null; then
               cp -v dist/toolbox-overrides/${dir}/*.wasm packages/toolbox/wasm/
             fi
@@ -470,7 +400,6 @@ jobs:
           OFFICE_BUILT: ${{ needs.detect.outputs.office_components }}
           TYPST_BUILT: ${{ needs.detect.outputs.build_typst }}
           UPSTREAM_BUILT: ${{ needs.detect.outputs.upstream_components }}
-          BRUSH_BUILT: ${{ needs.detect.outputs.build_brush }}
         run: |
           NOTES=$(cat <<EOF
           Prebuilt WASI 0.3 (\`wasm32-wasip3\`) toolbox \`v${TOOLBOX_VER}\` (track \`v${TOOLBOX_TRACK}.x\`) built by CI from commit \`${GITHUB_SHA}\`.
@@ -479,7 +408,6 @@ jobs:
           - Office rebuilt: \`${OFFICE_BUILT:-none}\`
           - Typst rebuilt: \`${TYPST_BUILT}\`
           - Upstream rebuilt: \`${UPSTREAM_BUILT:-none}\`
-          - Brush rebuilt: \`${BRUSH_BUILT}\`
 
           Fetch locally via: \`pnpm toolbox:fetch\`
           EOF

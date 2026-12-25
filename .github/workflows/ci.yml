@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-host-tests:
+    name: Rust host tests (curl, xh, wasi-init-cwd)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-rust-host
+
+      - name: Run cargo test --workspace
+        run: cargo test --workspace
+
+  node-packages:
+    name: Build, verify, and test npm toolbox packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Fetch prebuilt WASI 0.3 toolboxes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NANOCELL_TOOLBOX_REPO: ${{ github.repository }}
+        run: node scripts/fetch-toolbox.mjs --suite all --fallback-previous
+
+      - name: Verify WASI 0.3 toolbox bundles
+        run: |
+          node scripts/package-toolbox.mjs --verify-only
+          node packages/toolbox-office/scripts/build-wasm.mjs --verify-only
+          node packages/toolbox-typst/scripts/build-wasm.mjs --verify-only
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & typecheck
+        run: |
+          pnpm build
+          pnpm typecheck
+
+      - name: Run toolbox Vitest integration tests
+        run: pnpm test

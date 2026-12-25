@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
-import { createNanocell } from '../../core/dist/index.js';
+import { createNanocell } from '@nanocell/core';
 import {
   ALL_OFFICE_COMMAND_GROUPS,
   OFFICE_TOOLBOX_MANIFEST,

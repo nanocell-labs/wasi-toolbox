@@ -1,0 +1,18 @@
+node_modules/
+dist/
+target/
+wasi/*/target/
+*.tsbuildinfo
+.DS_Store
+*.log
+.pnpm-store/
+coverage/
+
+# Prebuilt WASI 0.3 .wasm binaries are built by CI (`toolbox-v<ver>` releases)
+# and fetched via `pnpm toolbox:fetch` — never committed to Git.
+packages/toolbox/wasm/*.wasm
+packages/toolbox/wasm/.toolbox-sha256
+packages/toolbox-office/wasm/*.wasm
+packages/toolbox-office/wasm/.toolbox-sha256
+packages/toolbox-typst/wasm/*.wasm
+packages/toolbox-typst/wasm/.toolbox-sha256

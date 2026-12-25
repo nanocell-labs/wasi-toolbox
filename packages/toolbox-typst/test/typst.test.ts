@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createNanocell } from '../../core/dist/index.js';
+import { createNanocell } from '@nanocell/core';
 import {
   TYPST_TOOLBOX_MANIFEST,
   WASM_DIR,

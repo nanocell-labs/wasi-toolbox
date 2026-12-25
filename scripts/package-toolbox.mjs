@@ -45,7 +45,6 @@ const OPTIONAL_SUITES = [
 ];
 
 const REQUIRED_COMPONENTS = [
-  { file: 'brush.wasm', source: 'external-fork', commands: ['sh', 'bash', 'brush'] },
   { file: 'coreutils.wasm', source: 'upstream-prebuilt', commands: ['coreutils (78 GNU utilities)'] },
   { file: 'rg.wasm', source: 'upstream-prebuilt', commands: ['rg'] },
   { file: 'sed.wasm', source: 'upstream-prebuilt', commands: ['sed'] },
@@ -87,63 +86,13 @@ const REQUIRED_COMPONENTS = [
   { file: 'xh.wasm', source: 'in-repo', commands: ['xh', 'http', 'https'] },
 ];
 
-function assertToolboxListSyncedWithCode() {
-  const expectedFiles = new Set(REQUIRED_COMPONENTS.map((c) => c.file));
-
-  const registryRs = fs.readFileSync(
-    path.join(repoRoot, 'crates/nanocell-engine/src/registry.rs'),
-    'utf8'
-  );
-  const engineRs = fs.readFileSync(
-    path.join(repoRoot, 'crates/nanocell-engine/src/engine.rs'),
-    'utf8'
-  );
-  const constBlockMatch = registryRs.match(
-    /DEFAULT_TOOLBOX_WASM_FILES:\s*&\[&str\]\s*=\s*&\[([\s\S]*?)\];/
-  );
-  if (!constBlockMatch) {
-    throw new Error(
-      'Could not locate DEFAULT_TOOLBOX_WASM_FILES in crates/nanocell-engine/src/registry.rs'
-    );
-  }
-  const constFiles = new Set(
-    [...constBlockMatch[1].matchAll(/"([^"]+\.wasm)"/g)].map((m) => m[1])
-  );
-  const specsBlockMatch = registryRs.match(
-    /TOOLBOX_SPECS:\s*&\[ToolboxSpec\]\s*=\s*&\[([\s\S]*?)\n\];/
-  );
-  if (!specsBlockMatch) {
-    throw new Error(
-      'Could not locate TOOLBOX_SPECS in crates/nanocell-engine/src/registry.rs'
-    );
-  }
-  const rustFiles = new Set([
-    ...[...specsBlockMatch[1].matchAll(/file:\s*"([^"]+\.wasm)"/g)].map((m) => m[1]),
-    ...[...registryRs.matchAll(/wasm_dir\.join\("([^"]+\.wasm)"\)/g)].map((m) => m[1]),
-    ...[...engineRs.matchAll(/wasm_dir\.join\("([^"]+\.wasm)"\)/g)].map((m) => m[1]),
-  ]);
-
-  const diffs = [];
-  for (const f of expectedFiles) {
-    if (!constFiles.has(f)) {
-      diffs.push(`'${f}' is in package-toolbox.mjs but missing from DEFAULT_TOOLBOX_WASM_FILES`);
+function assertToolboxListValid() {
+  const seen = new Set();
+  for (const spec of REQUIRED_COMPONENTS) {
+    if (!spec.file.endsWith('.wasm') || seen.has(spec.file)) {
+      throw new Error(`Invalid or duplicate toolbox component entry: ${spec.file}`);
     }
-    if (!rustFiles.has(f)) {
-      diffs.push(`'${f}' is in package-toolbox.mjs but missing from nanocell-engine`);
-    }
-  }
-  for (const f of constFiles) {
-    if (!expectedFiles.has(f)) {
-      diffs.push(`'${f}' is in DEFAULT_TOOLBOX_WASM_FILES but missing from package-toolbox.mjs`);
-    }
-  }
-  for (const f of rustFiles) {
-    if (!expectedFiles.has(f)) {
-      diffs.push(`'${f}' is in nanocell-engine but missing from package-toolbox.mjs`);
-    }
-  }
-  if (diffs.length > 0) {
-    throw new Error(`Toolbox component list drift detected:\n  - ${diffs.join('\n  - ')}`);
+    seen.add(spec.file);
   }
 }
 
@@ -209,19 +158,14 @@ for (let i = 0; i < argv.length; i++) {
   }
 }
 
-assertToolboxListSyncedWithCode();
+assertToolboxListValid();
 
 if (overrideDir && !fs.existsSync(overrideDir)) {
   throw new Error(`--override-dir does not exist: ${overrideDir}`);
 }
 
 const rootPkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
-const rootCargo = fs.readFileSync(path.join(repoRoot, 'Cargo.toml'), 'utf8');
-const aotRs = fs.readFileSync(path.join(repoRoot, 'crates/nanocell-engine/src/aot.rs'), 'utf8');
-
 const releaseVersion = versionOverride ?? String(rootPkg.version);
-const wasmtimeMatch = rootCargo.match(/^wasmtime\s*=\s*\{[^}]*version\s*=\s*"([^"]+)"/m);
-const engineTagMatch = aotRs.match(/pub const ENGINE_CONFIG_TAG:\s*&str\s*=\s*"([^"]+)"\s*;/);
 
 const resolvedComponents = [];
 let totalBytes = 0;
@@ -256,7 +200,7 @@ if (overrideDir && overrideMatches === 0) {
 if (verifyOnly) {
   const totalMb = (totalBytes / (1024 * 1024)).toFixed(2);
   console.log(
-    `[package-toolbox] OK: verified ${resolvedComponents.length} WASI 0.3 components (${totalMb} MB) in sync with Rust registries.`
+    `[package-toolbox] OK: verified ${resolvedComponents.length} WASI 0.3 base components (${totalMb} MB).`
   );
   process.exit(0);
 }
@@ -283,8 +227,6 @@ const manifest = {
   package: 'nanocell-toolbox',
   version: releaseVersion,
   wasmTarget: 'wasm32-wasip3',
-  wasmtimeVersion: wasmtimeMatch ? wasmtimeMatch[1] : null,
-  engineConfigTag: engineTagMatch ? engineTagMatch[1] : null,
   gitSha: readGitSha(),
   totalBytes,
   components: resolvedComponents.map((comp) => ({
