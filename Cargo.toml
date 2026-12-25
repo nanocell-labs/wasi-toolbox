@@ -12,7 +12,6 @@ exclude = [
     "crates/git",
     "crates/jaq",
     "crates/office",
-    "crates/strings",
     "crates/typst",
     "crates/utils",
     "crates/xml",
