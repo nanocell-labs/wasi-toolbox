@@ -16,7 +16,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { repoRoot } from './_lib.mjs';
 
-const ALL_BASE = ['find', 'jaq', 'archive', 'bc', 'strings', 'git', 'curl', 'wget', 'xh'];
+const ALL_BASE = ['find', 'jaq', 'archive', 'bc', 'strings', 'utils', 'xml', 'git', 'curl', 'wget', 'xh'];
 const ALL_UPSTREAM = ['coreutils', 'rg', 'sed', 'diffutils', 'awk-rs'];
 
 /**
@@ -114,6 +114,8 @@ function planFromChangedFiles(changed) {
     else if (f.startsWith('wasi/archive/')) baseSet.add('archive');
     else if (f.startsWith('wasi/bc/')) baseSet.add('bc');
     else if (f.startsWith('wasi/strings/')) baseSet.add('strings');
+    else if (f.startsWith('wasi/utils/')) baseSet.add('utils');
+    else if (f.startsWith('wasi/xml/')) baseSet.add('xml');
     else if (f.startsWith('wasi/git/')) baseSet.add('git');
     else if (f.startsWith('crates/nanocell-curl/')) {
       baseSet.add('curl');
