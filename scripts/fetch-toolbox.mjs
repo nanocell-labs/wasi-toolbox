@@ -47,7 +47,7 @@ const SUITES = {
     assetPrefix: 'nanocell-toolbox-',
     assetPattern: /^nanocell-toolbox-(?!office-|typst-).+\.tar\.gz$/,
     destDir: path.join(repoRoot, 'packages/toolbox/wasm'),
-    manifestPath: null,
+    manifestPath: path.join(repoRoot, 'packages/toolbox/nanocell-toolbox.toml'),
     expectedCount: 13,
   },
   office: {

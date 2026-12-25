@@ -7,11 +7,17 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./nanocell-toolbox.toml": "./nanocell-toolbox.toml",
+    "./package.json": "./package.json"
+  },
+  "nanocell": {
+    "toolbox": "./nanocell-toolbox.toml"
   },
   "files": [
     "dist",
-    "wasm"
+    "wasm",
+    "nanocell-toolbox.toml"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
