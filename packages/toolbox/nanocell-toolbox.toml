@@ -1,0 +1,138 @@
+# Component `sha256` digests are stamped automatically during release packaging
+# (`node scripts/fetch-toolbox.mjs --sync-manifests`).
+schema_version = 1
+id = "base"
+name = "@nanocell/toolbox"
+version = "0.3.1"
+abi = "wasip3"
+title = "Base WASI 0.3 CLI Toolbox"
+title_zh = "基础 WASI 0.3 命令行工具箱"
+description = "13 pure-Rust WASI 0.3 CLI components covering GNU coreutils, ripgrep, sed, diffutils, awk, jaq, find, archive/tar, bc, utils, xml/html, curl/wget/xh, and git."
+description_zh = "13 个纯 Rust WASI 0.3 命令行组件，覆盖 GNU 核心工具、ripgrep、sed、diffutils、awk、jaq、find、压缩归档、高精度计算器、常用工具集、XML/HTML 处理、HTTP 客户端与 git。"
+
+[presets]
+minimal = ["coreutils", "rg", "sed", "find"]
+text = ["coreutils", "rg", "sed", "diffutils", "awk", "jaq", "utils", "xml"]
+dev = ["coreutils", "rg", "sed", "diffutils", "awk", "jaq", "find", "archive", "bc", "utils", "xml", "curl", "git"]
+all = ["coreutils", "rg", "sed", "diffutils", "awk", "jaq", "find", "archive", "bc", "utils", "xml", "curl", "git"]
+
+[[components]]
+id = "coreutils"
+wasm = "wasm/coreutils.wasm"
+component_name = "uutils-coreutils"
+multicall_argv0 = "coreutils"
+commands = [
+  "arch", "base32", "base64", "basename", "basenc", "cat", "cksum", "b2sum", "md5sum", "sha1sum",
+  "sha224sum", "sha256sum", "sha384sum", "sha512sum", "comm", "cp", "csplit", "cut", "date",
+  "dd", "dir", "dircolors", "dirname", "echo", "expand", "expr", "factor", "false", "fmt",
+  "fold", "head", "hostid", "join", "link", "ln", "ls", "mkdir", "mktemp", "mv", "nl", "nproc",
+  "numfmt", "od", "paste", "pathchk", "pr", "printenv", "printf", "ptx", "pwd", "readlink",
+  "realpath", "rm", "rmdir", "seq", "shred", "shuf", "sleep", "sort", "split", "sum", "tac",
+  "tail", "tee", "test", "touch", "tr", "true", "truncate", "tsort", "tty", "uname", "unexpand",
+  "uniq", "unlink", "vdir", "wc", "yes",
+]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "rg"
+wasm = "wasm/rg.wasm"
+component_name = "ripgrep"
+commands = ["rg"]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "sed"
+wasm = "wasm/sed.wasm"
+component_name = "uutils-sed"
+commands = ["sed"]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "diffutils"
+wasm = "wasm/diffutils.wasm"
+component_name = "uutils-diffutils"
+multicall_argv0 = "diffutils"
+commands = ["diff", "cmp"]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "awk"
+wasm = "wasm/awk-rs.wasm"
+component_name = "awk-rs"
+commands = ["awk"]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "jaq"
+wasm = "wasm/jaq.wasm"
+component_name = "jaq"
+commands = ["jq", "jaq", "yq", "tomlq", "xq"]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "find"
+wasm = "wasm/find.wasm"
+component_name = "nanocell-find"
+commands = ["find"]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "archive"
+wasm = "wasm/archive.wasm"
+component_name = "nanocell-archive"
+commands = [
+  "tar", "zip", "unzip", "gzip", "gunzip", "zcat", "7z", "7za", "zstd", "unzstd",
+  "zstdcat", "xz", "unxz", "xzcat", "bzip2", "bunzip2", "bzcat", "ouch", "unar", "lsar",
+]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "bc"
+wasm = "wasm/bc.wasm"
+component_name = "nanocell-bc"
+commands = ["bc"]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "utils"
+wasm = "wasm/utils.wasm"
+component_name = "nanocell-utils"
+commands = [
+  "iconv", "dos2unix", "unix2dos", "jo", "gron", "patch", "file", "xxd", "column", "rev",
+  "strings", "tree", "envsubst", "uuidgen", "ulid", "urlencode", "urldecode", "semver",
+]
+aliases = ["uuid"]
+capabilities = { network = false }
+
+[[components]]
+id = "xml"
+wasm = "wasm/xml.wasm"
+component_name = "nanocell-xml"
+commands = ["xmllint", "xmlstarlet", "htmlq", "html2md"]
+aliases = []
+capabilities = { network = false }
+
+[[components]]
+id = "curl"
+wasm = "wasm/curl.wasm"
+component_name = "nanocell-curl"
+commands = ["curl", "wget", "xh", "http", "https"]
+aliases = []
+capabilities = { network = true }
+
+[[components]]
+id = "git"
+wasm = "wasm/git.wasm"
+component_name = "nanocell-git"
+commands = ["git"]
+aliases = []
+capabilities = { network = true }

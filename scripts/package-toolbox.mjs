@@ -17,11 +17,14 @@ import { createArchive, readGitSha, repoRoot, sha256File } from './_lib.mjs';
 
 const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d]);
 
+const BASE_MANIFEST_PATH = path.join(repoRoot, 'packages/toolbox/nanocell-toolbox.toml');
+
 const OPTIONAL_SUITES = [
   {
     id: 'office',
     archivePrefix: 'nanocell-toolbox-office',
     defaultWasmDir: path.join(repoRoot, 'packages/toolbox-office/wasm'),
+    manifestPath: path.join(repoRoot, 'packages/toolbox-office/nanocell-toolbox.toml'),
     files: [
       'chart.wasm',
       'docx.wasm',
@@ -39,20 +42,168 @@ const OPTIONAL_SUITES = [
     id: 'typst',
     archivePrefix: 'nanocell-toolbox-typst',
     defaultWasmDir: path.join(repoRoot, 'packages/toolbox-typst/wasm'),
+    manifestPath: path.join(repoRoot, 'packages/toolbox-typst/nanocell-toolbox.toml'),
     files: ['typst.wasm'],
   },
 ];
 
+const COREUTILS_COMMANDS = [
+  'arch',
+  'base32',
+  'base64',
+  'basename',
+  'basenc',
+  'cat',
+  'cksum',
+  'b2sum',
+  'md5sum',
+  'sha1sum',
+  'sha224sum',
+  'sha256sum',
+  'sha384sum',
+  'sha512sum',
+  'comm',
+  'cp',
+  'csplit',
+  'cut',
+  'date',
+  'dd',
+  'dir',
+  'dircolors',
+  'dirname',
+  'echo',
+  'expand',
+  'expr',
+  'factor',
+  'false',
+  'fmt',
+  'fold',
+  'head',
+  'hostid',
+  'join',
+  'link',
+  'ln',
+  'ls',
+  'mkdir',
+  'mktemp',
+  'mv',
+  'nl',
+  'nproc',
+  'numfmt',
+  'od',
+  'paste',
+  'pathchk',
+  'pr',
+  'printenv',
+  'printf',
+  'ptx',
+  'pwd',
+  'readlink',
+  'realpath',
+  'rm',
+  'rmdir',
+  'seq',
+  'shred',
+  'shuf',
+  'sleep',
+  'sort',
+  'split',
+  'sum',
+  'tac',
+  'tail',
+  'tee',
+  'test',
+  'touch',
+  'tr',
+  'true',
+  'truncate',
+  'tsort',
+  'tty',
+  'uname',
+  'unexpand',
+  'uniq',
+  'unlink',
+  'vdir',
+  'wc',
+  'yes',
+];
+
 const REQUIRED_COMPONENTS = [
-  { file: 'coreutils.wasm', source: 'upstream-prebuilt', commands: ['coreutils (78 GNU utilities)'] },
-  { file: 'rg.wasm', source: 'upstream-prebuilt', commands: ['rg'] },
-  { file: 'sed.wasm', source: 'upstream-prebuilt', commands: ['sed'] },
-  { file: 'diffutils.wasm', source: 'upstream-prebuilt', commands: ['diff', 'cmp'] },
-  { file: 'awk-rs.wasm', source: 'upstream-prebuilt', commands: ['awk'] },
-  { file: 'jaq.wasm', source: 'in-repo', commands: ['jq', 'jaq', 'yq', 'tomlq', 'xq'] },
-  { file: 'find.wasm', source: 'in-repo', commands: ['find'] },
   {
+    id: 'coreutils',
+    file: 'coreutils.wasm',
+    componentName: 'uutils-coreutils',
+    multicallArgv0: 'coreutils',
+    source: 'upstream-prebuilt',
+    commands: COREUTILS_COMMANDS,
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'rg',
+    file: 'rg.wasm',
+    componentName: 'ripgrep',
+    multicallArgv0: null,
+    source: 'upstream-prebuilt',
+    commands: ['rg'],
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'sed',
+    file: 'sed.wasm',
+    componentName: 'uutils-sed',
+    multicallArgv0: null,
+    source: 'upstream-prebuilt',
+    commands: ['sed'],
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'diffutils',
+    file: 'diffutils.wasm',
+    componentName: 'uutils-diffutils',
+    multicallArgv0: 'diffutils',
+    source: 'upstream-prebuilt',
+    commands: ['diff', 'cmp'],
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'awk',
+    file: 'awk-rs.wasm',
+    componentName: 'awk-rs',
+    multicallArgv0: null,
+    source: 'upstream-prebuilt',
+    commands: ['awk'],
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'jaq',
+    file: 'jaq.wasm',
+    componentName: 'jaq',
+    multicallArgv0: null,
+    source: 'in-repo',
+    commands: ['jq', 'jaq', 'yq', 'tomlq', 'xq'],
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'find',
+    file: 'find.wasm',
+    componentName: 'nanocell-find',
+    multicallArgv0: null,
+    source: 'in-repo',
+    commands: ['find'],
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'archive',
     file: 'archive.wasm',
+    componentName: 'nanocell-archive',
+    multicallArgv0: null,
     source: 'in-repo',
     commands: [
       'tar',
@@ -76,10 +227,24 @@ const REQUIRED_COMPONENTS = [
       'unar',
       'lsar',
     ],
+    aliases: [],
+    network: false,
   },
-  { file: 'bc.wasm', source: 'in-repo', commands: ['bc'] },
   {
+    id: 'bc',
+    file: 'bc.wasm',
+    componentName: 'nanocell-bc',
+    multicallArgv0: null,
+    source: 'in-repo',
+    commands: ['bc'],
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'utils',
     file: 'utils.wasm',
+    componentName: 'nanocell-utils',
+    multicallArgv0: null,
     source: 'in-repo',
     commands: [
       'iconv',
@@ -101,11 +266,62 @@ const REQUIRED_COMPONENTS = [
       'urldecode',
       'semver',
     ],
+    aliases: ['uuid'],
+    network: false,
   },
-  { file: 'xml.wasm', source: 'in-repo', commands: ['xmllint', 'xmlstarlet', 'htmlq', 'html2md'] },
-  { file: 'curl.wasm', source: 'in-repo', commands: ['curl', 'wget', 'xh', 'http', 'https'] },
-  { file: 'git.wasm', source: 'in-repo', commands: ['git'] },
+  {
+    id: 'xml',
+    file: 'xml.wasm',
+    componentName: 'nanocell-xml',
+    multicallArgv0: null,
+    source: 'in-repo',
+    commands: ['xmllint', 'xmlstarlet', 'htmlq', 'html2md'],
+    aliases: [],
+    network: false,
+  },
+  {
+    id: 'curl',
+    file: 'curl.wasm',
+    componentName: 'nanocell-curl',
+    multicallArgv0: null,
+    source: 'in-repo',
+    commands: ['curl', 'wget', 'xh', 'http', 'https'],
+    aliases: [],
+    network: true,
+  },
+  {
+    id: 'git',
+    file: 'git.wasm',
+    componentName: 'nanocell-git',
+    multicallArgv0: null,
+    source: 'in-repo',
+    commands: ['git'],
+    aliases: [],
+    network: true,
+  },
 ];
+
+function stampBundledTomlManifest(srcManifestPath, destManifestPath, wasmDirForSha) {
+  if (!srcManifestPath || !fs.existsSync(srcManifestPath)) return;
+  const raw = fs.readFileSync(srcManifestPath, 'utf8').replace(/\r\n/g, '\n');
+  const blocks = raw.split(/(?=\[\[components\]\])/);
+  const updatedBlocks = blocks.map((block) => {
+    if (!block.startsWith('[[components]]')) return block;
+    const wasmMatch = /^wasm\s*=\s*"([^"]+)"/m.exec(block);
+    if (!wasmMatch) return block;
+    const fileName = path.basename(wasmMatch[1]);
+    const wasmAbs = path.join(wasmDirForSha, fileName);
+    if (!fs.existsSync(wasmAbs)) {
+      throw new Error(`Cannot stamp sha256 for missing bundled component: ${wasmAbs}`);
+    }
+    const sha = sha256File(wasmAbs);
+    if (/^sha256\s*=\s*"[^"]*"/m.test(block)) {
+      return block.replace(/^sha256\s*=\s*"[^"]*"/m, `sha256 = "${sha}"`);
+    }
+    return block.replace(/^(wasm\s*=\s*"[^"]*")/m, `$1\nsha256 = "${sha}"`);
+  });
+  fs.writeFileSync(destManifestPath, updatedBlocks.join(''), 'utf8');
+}
 
 function assertToolboxListValid() {
   const seen = new Set();
@@ -202,13 +418,18 @@ for (const spec of REQUIRED_COMPONENTS) {
   const size = validateWasmBinary(resolvedPath);
   totalBytes += size;
   resolvedComponents.push({
+    id: spec.id,
     file: spec.file,
+    componentName: spec.componentName,
+    multicallArgv0: spec.multicallArgv0,
     source: spec.source,
     overridden: useOverride,
     resolvedPath,
     size,
     sha256: sha256File(resolvedPath),
     commands: spec.commands,
+    aliases: spec.aliases,
+    network: spec.network,
   });
 }
 
@@ -251,13 +472,18 @@ const manifest = {
   gitSha: readGitSha(),
   totalBytes,
   components: resolvedComponents.map((comp) => ({
+    id: comp.id,
     file: `wasm/${comp.file}`,
     name: comp.file,
+    componentName: comp.componentName,
+    ...(comp.multicallArgv0 ? { multicallArgv0: comp.multicallArgv0 } : {}),
     source: comp.source,
     rebuilt: comp.overridden,
     size: comp.size,
     sha256: comp.sha256,
     commands: comp.commands,
+    aliases: comp.aliases,
+    capabilities: { network: comp.network },
   })),
 };
 
@@ -265,6 +491,11 @@ const manifestName = 'toolbox-manifest.json';
 const manifestJson = JSON.stringify(manifest, null, 2) + '\n';
 fs.writeFileSync(path.join(bundleDir, 'toolbox-manifest.json'), manifestJson, 'utf8');
 fs.writeFileSync(path.join(outDir, manifestName), manifestJson, 'utf8');
+stampBundledTomlManifest(
+  BASE_MANIFEST_PATH,
+  path.join(bundleDir, 'nanocell-toolbox.toml'),
+  bundleWasmDir
+);
 
 const tarGzPath = path.join(outDir, `${bundleName}.tar.gz`);
 const zipPath = path.join(outDir, `${bundleName}.zip`);
@@ -317,6 +548,12 @@ if (includeOptional) {
       validateWasmBinary(srcPath);
       fs.copyFileSync(srcPath, path.join(suiteWasmDir, file));
     }
+
+    stampBundledTomlManifest(
+      suite.manifestPath,
+      path.join(suiteBundleDir, 'nanocell-toolbox.toml'),
+      suiteWasmDir
+    );
 
     const suiteTarGz = path.join(outDir, `${suiteBundleName}.tar.gz`);
     createArchive({
