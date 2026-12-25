@@ -1,74 +1,322 @@
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::num::NonZeroU64;
+use std::ops::{Add, Neg, Sub};
 use std::process;
-use std::str::FromStr;
 
-use bigdecimal::num_bigint::BigInt;
-use bigdecimal::{BigDecimal, Context, One, RoundingMode, Signed, ToPrimitive, Zero};
+use dashu_base::{Abs, BitTest};
+use dashu_float::round::mode::HalfEven;
+use dashu_float::{ConstCache, Context, FBig};
+use dashu_int::IBig;
 use lexopt::prelude::*;
 
-// ==================== `bigdecimal`-backed POSIX `bc` arithmetic ====================
+type DecFloat = FBig<HalfEven, 10>;
 
-fn bc_scale(d: &BigDecimal) -> i64 {
-    d.fractional_digit_count().max(0)
+// ==================== `dashu`-backed POSIX `bc` arithmetic ====================
+
+/// Exact POSIX `bc` decimal number: `value = int * 10^(-scale)` with explicit `scale >= 0`.
+#[derive(Clone, Debug)]
+struct BcNum {
+    int: IBig,
+    scale: i64,
 }
 
-fn bc_trunc(d: &BigDecimal, scale: i64) -> BigDecimal {
-    d.with_scale_round(scale.max(0), RoundingMode::Down)
+fn pow10(n: u32) -> IBig {
+    IBig::from(10u32).pow(n as usize)
 }
 
-fn bc_context(extra_digits: u64) -> Context {
-    let prec = NonZeroU64::new(extra_digits.max(32)).unwrap();
-    Context::new(prec, RoundingMode::Down)
+impl BcNum {
+    fn zero() -> Self {
+        Self {
+            int: IBig::ZERO,
+            scale: 0,
+        }
+    }
+
+    fn one() -> Self {
+        Self {
+            int: IBig::ONE,
+            scale: 0,
+        }
+    }
+
+    fn is_zero(&self) -> bool {
+        self.int.is_zero()
+    }
+
+    fn is_negative(&self) -> bool {
+        self.int < IBig::ZERO
+    }
+
+    fn is_positive(&self) -> bool {
+        self.int > IBig::ZERO
+    }
+
+    fn is_one(&self) -> bool {
+        if self.scale == 0 {
+            self.int == IBig::ONE
+        } else {
+            self.int == pow10(self.scale as u32)
+        }
+    }
+
+    fn to_trunc_ibig(&self) -> IBig {
+        if self.scale <= 0 {
+            self.int.clone()
+        } else {
+            &self.int / pow10(self.scale as u32)
+        }
+    }
+
+    fn to_i64_trunc(&self) -> i64 {
+        i64::try_from(self.to_trunc_ibig()).unwrap_or(0)
+    }
+
+    fn to_dec_float(&self) -> DecFloat {
+        DecFloat::from_parts(self.int.clone(), -(self.scale as isize))
+    }
+
+    fn int_digits_est(&self) -> u64 {
+        if self.int.is_zero() {
+            return 1;
+        }
+        // Fast upper bound from bit length: log10(2) ~= 0.30103
+        let bits = self.int.bit_len() as f64;
+        let total_digits = (bits * std::f64::consts::LOG10_2).ceil() as i64 + 1;
+        (total_digits - self.scale).max(1) as u64
+    }
 }
 
-fn bc_bool(b: bool) -> BigDecimal {
-    if b { BigDecimal::one() } else { BigDecimal::zero() }
+impl From<i64> for BcNum {
+    fn from(v: i64) -> Self {
+        Self {
+            int: IBig::from(v),
+            scale: 0,
+        }
+    }
+}
+
+impl From<u32> for BcNum {
+    fn from(v: u32) -> Self {
+        Self {
+            int: IBig::from(v),
+            scale: 0,
+        }
+    }
+}
+
+impl From<IBig> for BcNum {
+    fn from(int: IBig) -> Self {
+        Self { int, scale: 0 }
+    }
+}
+
+impl PartialEq for BcNum {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for BcNum {}
+
+impl PartialOrd for BcNum {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for BcNum {
+    fn cmp(&self, other: &Self) -> Ordering {
+        if self.scale == other.scale {
+            self.int.cmp(&other.int)
+        } else if self.scale < other.scale {
+            let scaled = &self.int * pow10((other.scale - self.scale) as u32);
+            scaled.cmp(&other.int)
+        } else {
+            let scaled = &other.int * pow10((self.scale - other.scale) as u32);
+            self.int.cmp(&scaled)
+        }
+    }
+}
+
+impl Neg for BcNum {
+    type Output = BcNum;
+    fn neg(self) -> BcNum {
+        BcNum {
+            int: -self.int,
+            scale: self.scale,
+        }
+    }
+}
+
+fn add_refs(a: &BcNum, b: &BcNum) -> BcNum {
+    if a.scale == b.scale {
+        BcNum {
+            int: &a.int + &b.int,
+            scale: a.scale,
+        }
+    } else if a.scale < b.scale {
+        let scaled = &a.int * pow10((b.scale - a.scale) as u32);
+        BcNum {
+            int: scaled + &b.int,
+            scale: b.scale,
+        }
+    } else {
+        let scaled = &b.int * pow10((a.scale - b.scale) as u32);
+        BcNum {
+            int: &a.int + scaled,
+            scale: a.scale,
+        }
+    }
+}
+
+fn sub_refs(a: &BcNum, b: &BcNum) -> BcNum {
+    if a.scale == b.scale {
+        BcNum {
+            int: &a.int - &b.int,
+            scale: a.scale,
+        }
+    } else if a.scale < b.scale {
+        let scaled = &a.int * pow10((b.scale - a.scale) as u32);
+        BcNum {
+            int: scaled - &b.int,
+            scale: b.scale,
+        }
+    } else {
+        let scaled = &b.int * pow10((a.scale - b.scale) as u32);
+        BcNum {
+            int: &a.int - scaled,
+            scale: a.scale,
+        }
+    }
+}
+
+impl Add for BcNum {
+    type Output = BcNum;
+    fn add(self, rhs: BcNum) -> BcNum {
+        add_refs(&self, &rhs)
+    }
+}
+
+impl Add<BcNum> for &BcNum {
+    type Output = BcNum;
+    fn add(self, rhs: BcNum) -> BcNum {
+        add_refs(self, &rhs)
+    }
+}
+
+impl Sub for BcNum {
+    type Output = BcNum;
+    fn sub(self, rhs: BcNum) -> BcNum {
+        sub_refs(&self, &rhs)
+    }
+}
+
+impl Sub<BcNum> for &BcNum {
+    type Output = BcNum;
+    fn sub(self, rhs: BcNum) -> BcNum {
+        sub_refs(self, &rhs)
+    }
+}
+
+fn bc_scale(d: &BcNum) -> i64 {
+    d.scale.max(0)
+}
+
+fn bc_trunc(d: &BcNum, scale: i64) -> BcNum {
+    let target = scale.max(0);
+    if target == d.scale {
+        d.clone()
+    } else if target > d.scale {
+        BcNum {
+            int: &d.int * pow10((target - d.scale) as u32),
+            scale: target,
+        }
+    } else {
+        BcNum {
+            int: &d.int / pow10((d.scale - target) as u32),
+            scale: target,
+        }
+    }
+}
+
+fn bc_bool(b: bool) -> BcNum {
+    if b { BcNum::one() } else { BcNum::zero() }
 }
 
 const MAX_BC_DIGITS: u64 = 100_000;
-const MAX_BC_REDUCE_ITERS: u32 = 256;
 const MAX_BC_EXPR_DEPTH: usize = 256;
 
-fn bc_div(a: &BigDecimal, b: &BigDecimal, scale: i64) -> Result<BigDecimal, String> {
+fn from_dec_float_trunc(val: DecFloat, scale: i64) -> Result<BcNum, String> {
+    let scale = scale.max(0);
+    let repr = val.into_repr();
+    let sig = repr.significand();
+    let exp = repr.exponent();
+    if sig.is_zero() {
+        return Ok(BcNum {
+            int: IBig::ZERO,
+            scale,
+        });
+    }
+    let shift = (exp as i64).saturating_add(scale);
+    if shift > MAX_BC_DIGITS as i64 {
+        return Err("Numeric overflow".to_string());
+    }
+    let int = if shift >= 0 {
+        sig * pow10(shift as u32)
+    } else {
+        let neg_shift = shift.unsigned_abs();
+        if neg_shift > MAX_BC_DIGITS {
+            IBig::ZERO
+        } else {
+            sig / pow10(neg_shift as u32)
+        }
+    };
+    Ok(BcNum { int, scale })
+}
+
+fn bc_div(a: &BcNum, b: &BcNum, scale: i64) -> Result<BcNum, String> {
     if b.is_zero() {
         return Err("Divide by zero".to_string());
     }
     let scale = scale.max(0);
-    let (a_int, a_exp) = a.as_bigint_and_exponent();
-    let (b_int, b_exp) = b.as_bigint_and_exponent();
-    let shift = scale.saturating_sub(a_exp).saturating_add(b_exp);
+    let shift = scale.saturating_sub(a.scale).saturating_add(b.scale);
     if shift.unsigned_abs() > MAX_BC_DIGITS {
         return Err("Divide scale/exponent overflow".to_string());
     }
     let q_int = if shift >= 0 {
-        let pow10 = BigInt::from(10u32).pow(shift as u32);
-        (a_int * pow10) / b_int
+        (&a.int * pow10(shift as u32)) / &b.int
     } else {
-        let pow10 = BigInt::from(10u32).pow(shift.unsigned_abs() as u32);
-        a_int / (b_int * pow10)
+        &a.int / (&b.int * pow10(shift.unsigned_abs() as u32))
     };
-    Ok(BigDecimal::from_bigint(q_int, scale))
+    Ok(BcNum { int: q_int, scale })
 }
 
-fn bc_mul(a: &BigDecimal, b: &BigDecimal, scale: i64) -> BigDecimal {
+fn bc_mul(a: &BcNum, b: &BcNum, scale: i64) -> BcNum {
     let sa = bc_scale(a);
     let sb = bc_scale(b);
     let target = (sa + sb).min(scale.max(sa).max(sb));
-    bc_trunc(&(a * b), target)
+    let prod = BcNum {
+        int: &a.int * &b.int,
+        scale: sa + sb,
+    };
+    bc_trunc(&prod, target)
 }
 
-fn bc_rem(a: &BigDecimal, b: &BigDecimal, scale: i64) -> Result<BigDecimal, String> {
+fn bc_rem(a: &BcNum, b: &BcNum, scale: i64) -> Result<BcNum, String> {
     let q = bc_div(a, b, scale)?;
     let rem_scale = (scale + bc_scale(b)).max(bc_scale(a));
-    Ok(bc_trunc(&(a - &(q * b)), rem_scale))
+    let qb = BcNum {
+        int: &q.int * &b.int,
+        scale: q.scale + b.scale,
+    };
+    Ok(bc_trunc(&sub_refs(a, &qb), rem_scale))
 }
 
-fn bc_pow(a: &BigDecimal, exp: i64, scale: i64) -> Result<BigDecimal, String> {
+fn bc_pow(a: &BcNum, exp: i64, scale: i64) -> Result<BcNum, String> {
     if exp == 0 {
-        return Ok(BigDecimal::one());
+        return Ok(BcNum::one());
     }
     if exp < 0 {
         if a.is_zero() {
@@ -78,16 +326,19 @@ fn bc_pow(a: &BigDecimal, exp: i64, scale: i64) -> Result<BigDecimal, String> {
             .checked_neg()
             .ok_or_else(|| "Exponent overflow".to_string())?;
         let pos = bc_pow(a, pos_exp, scale.max(bc_scale(a)))?;
-        return bc_div(&BigDecimal::one(), &pos, scale);
+        return bc_div(&BcNum::one(), &pos, scale);
     }
     let target_scale = (bc_scale(a).saturating_mul(exp)).min(scale.max(bc_scale(a)));
     if a.is_zero() {
-        return Ok(BigDecimal::from_bigint(BigInt::zero(), target_scale));
+        return Ok(BcNum {
+            int: IBig::ZERO,
+            scale: target_scale,
+        });
     }
     if a.is_one() {
-        return Ok(bc_trunc(&BigDecimal::one(), target_scale));
+        return Ok(bc_trunc(&BcNum::one(), target_scale));
     }
-    let int_digits = (a.digits() as i64 - bc_scale(a)).max(1) as u64;
+    let int_digits = a.int_digits_est();
     let est_digits = int_digits
         .saturating_mul(exp as u64)
         .saturating_add(target_scale as u64);
@@ -96,89 +347,148 @@ fn bc_pow(a: &BigDecimal, exp: i64, scale: i64) -> Result<BigDecimal, String> {
             "Exponent result exceeds maximum precision ({MAX_BC_DIGITS} digits)"
         ));
     }
-    let prec = est_digits.saturating_add(16).max(64);
-    let res = a.powi_with_context(exp, &bc_context(prec));
+    if a.scale == 0 {
+        return Ok(BcNum {
+            int: a.int.pow(exp as usize),
+            scale: 0,
+        });
+    }
+    // Binary exponentiation with guard digits avoids materializing `a.scale * exp` excess digits.
+    let work_scale = target_scale.saturating_add(16).min(a.scale.saturating_mul(exp));
+    let mut base = a.clone();
+    let mut res = BcNum::one();
+    let mut e = exp as u64;
+    while e > 0 {
+        if e & 1 == 1 {
+            let prod = BcNum {
+                int: &res.int * &base.int,
+                scale: res.scale + base.scale,
+            };
+            res = if prod.scale > work_scale {
+                bc_trunc(&prod, work_scale)
+            } else {
+                prod
+            };
+        }
+        e >>= 1;
+        if e > 0 {
+            let sq = BcNum {
+                int: &base.int * &base.int,
+                scale: base.scale * 2,
+            };
+            base = if sq.scale > work_scale {
+                bc_trunc(&sq, work_scale)
+            } else {
+                sq
+            };
+        }
+    }
     Ok(bc_trunc(&res, target_scale))
 }
 
-fn bc_sqrt(a: &BigDecimal, scale: i64) -> Result<BigDecimal, String> {
+fn bc_sqrt(a: &BcNum, scale: i64) -> Result<BcNum, String> {
     if a.is_negative() {
         return Err("Square root of a negative number".to_string());
     }
     let out_scale = scale.max(bc_scale(a));
-    let prec = (a.digits() + out_scale as u64 + 16).max(64);
-    let root = a
-        .sqrt_with_context(&bc_context(prec))
-        .ok_or_else(|| "Square root of a negative number".to_string())?;
-    Ok(bc_trunc(&root, out_scale))
+    if a.is_zero() {
+        return Ok(BcNum {
+            int: IBig::ZERO,
+            scale: out_scale,
+        });
+    }
+    let prec = (a.int_digits_est() / 2 + 1)
+        .saturating_add(out_scale as u64)
+        .saturating_add(16)
+        .max(32) as usize;
+    let ctx = Context::<HalfEven>::new(prec);
+    let f = a.to_dec_float();
+    let root = ctx
+        .sqrt(f.repr())
+        .map_err(|e| format!("sqrt: {e:?}"))?
+        .value();
+    from_dec_float_trunc(root, out_scale)
 }
 
-fn parse_bc_literal(raw: &str, ibase: u32) -> Result<BigDecimal, String> {
+fn parse_bc_literal(raw: &str, ibase: u32) -> Result<BcNum, String> {
     if ibase == 10 {
-        let norm = if raw.starts_with('.') {
-            format!("0{raw}")
-        } else {
-            raw.to_string()
+        let (int_part, frac_part) = match raw.split_once('.') {
+            Some((i, f)) => (i, f),
+            None => (raw, ""),
         };
-        return BigDecimal::from_str(&norm).map_err(|e| format!("invalid number '{raw}': {e}"));
+        let mut combined = String::with_capacity(int_part.len() + frac_part.len() + 1);
+        combined.push_str(int_part);
+        combined.push_str(frac_part);
+        if combined.is_empty() {
+            combined.push('0');
+        }
+        let int = IBig::from_str_radix(&combined, 10)
+            .map_err(|e| format!("invalid number '{raw}': {e}"))?;
+        return Ok(BcNum {
+            int,
+            scale: frac_part.len() as i64,
+        });
     }
     let (int_part, frac_part) = match raw.split_once('.') {
         Some((i, f)) => (i, f),
         None => (raw, ""),
     };
-    let parse_digits = |s: &str| -> Result<BigInt, String> {
-        let mut acc = BigInt::zero();
-        let base = BigInt::from(ibase);
+    let parse_digits = |s: &str| -> Result<IBig, String> {
+        let mut acc = IBig::ZERO;
+        let base = IBig::from(ibase);
         for ch in s.chars() {
             let d = ch
                 .to_digit(16)
                 .ok_or_else(|| format!("invalid digit '{ch}' in '{raw}'"))?;
             let clamped = d.min(ibase.saturating_sub(1));
-            acc = acc * &base + BigInt::from(clamped);
+            acc = acc * &base + IBig::from(clamped);
         }
         Ok(acc)
     };
-    let int_val = BigDecimal::from(parse_digits(int_part)?);
+    let int_val = BcNum::from(parse_digits(int_part)?);
     if frac_part.is_empty() {
         return Ok(int_val);
     }
-    let frac_num = BigDecimal::from(parse_digits(frac_part)?);
-    let denom = BigDecimal::from(BigInt::from(ibase).pow(frac_part.len() as u32));
+    let frac_num = BcNum::from(parse_digits(frac_part)?);
+    let denom = BcNum::from(IBig::from(ibase).pow(frac_part.len()));
     let frac_val = bc_div(&frac_num, &denom, frac_part.len() as i64)?;
     Ok(int_val + frac_val)
 }
 
-fn format_bc_number(d: &BigDecimal, obase: u32) -> String {
+fn format_bc_number(d: &BcNum, obase: u32) -> String {
     if obase == 10 {
         if d.is_zero() {
             return "0".to_string();
         }
-        let s = d.to_plain_string();
-        if let Some(rest) = s.strip_prefix("0.") {
-            return format!(".{rest}");
+        let neg = d.is_negative();
+        let digits = d.int.clone().abs().to_string();
+        let scale = d.scale.max(0) as usize;
+        let prefix = if neg { "-" } else { "" };
+        if scale == 0 {
+            return format!("{prefix}{digits}");
         }
-        if let Some(rest) = s.strip_prefix("-0.") {
-            return format!("-.{rest}");
+        if digits.len() <= scale {
+            let zeros = "0".repeat(scale - digits.len());
+            return format!("{prefix}.{zeros}{digits}");
         }
-        return s;
+        let split = digits.len() - scale;
+        return format!("{prefix}{}.{}", &digits[..split], &digits[split..]);
     }
     let neg = d.is_negative();
-    let abs = d.abs();
-    let int_part = abs.with_scale_round(0, RoundingMode::Down);
-    let (bigint, _) = int_part.into_bigint_and_exponent();
+    let abs_int = d.to_trunc_ibig().abs();
     let int_str = if (2..=36).contains(&obase) {
-        bigint.to_str_radix(obase).to_ascii_uppercase()
+        abs_int.in_radix(obase as u8).to_string().to_ascii_uppercase()
     } else {
         // POSIX bc formats bases > 16 as space-separated zero-padded decimal digits
-        let base_bi = BigInt::from(obase);
+        let base_bi = IBig::from(obase);
         let width = (obase - 1).to_string().len();
-        let mut n = bigint;
+        let mut n = abs_int;
         let mut chunks = Vec::new();
         if n.is_zero() {
             chunks.push(format!("{:0width$}", 0));
         } else {
-            while n > BigInt::zero() {
-                let rem = (&n % &base_bi).to_u32().unwrap_or(0);
+            while n > IBig::ZERO {
+                let rem = u32::try_from(&n % &base_bi).unwrap_or(0);
                 chunks.push(format!("{rem:0width$}"));
                 n /= &base_bi;
             }
@@ -193,19 +503,22 @@ fn format_bc_number(d: &BigDecimal, obase: u32) -> String {
     }
 }
 
-fn bc_length(d: &BigDecimal) -> i64 {
+fn bc_length(d: &BcNum) -> i64 {
     if d.is_zero() {
         return bc_scale(d).max(1);
     }
-    (d.digits() as i64).max(bc_scale(d)).max(1)
+    let digits = d.int.clone().abs().to_string().len() as i64;
+    digits.max(bc_scale(d)).max(1)
 }
 
-// ==================== POSIX `bc` mathlib (-l) over `BigDecimal` ====================
+// ==================== POSIX `bc` mathlib (-l) over `dashu-float` ====================
 
-fn bc_exp(x: &BigDecimal, scale: i64) -> Result<BigDecimal, String> {
+fn bc_exp(x: &BcNum, scale: i64, cache: &mut ConstCache) -> Result<BcNum, String> {
     let scale = scale.max(0);
     let int_digits = if x.is_positive() {
-        let est = x.to_f64().unwrap_or(0.0) / std::f64::consts::LN_10;
+        let est_val = x.to_trunc_ibig();
+        let x_approx = i64::try_from(&est_val).unwrap_or(i64::MAX) as f64;
+        let est = x_approx / std::f64::consts::LN_10;
         if !est.is_finite() || est > 10_000.0 {
             return Err("exp: overflow".to_string());
         }
@@ -216,114 +529,63 @@ fn bc_exp(x: &BigDecimal, scale: i64) -> Result<BigDecimal, String> {
     let prec = int_digits
         .saturating_add(scale as u64)
         .saturating_add(16)
-        .max(64);
-    let ctx = Context::new(NonZeroU64::new(prec).unwrap(), RoundingMode::HalfEven);
-    Ok(bc_trunc(&x.exp_with_context(&ctx), scale))
+        .max(32) as usize;
+    let ctx = Context::<HalfEven>::new(prec);
+    let f = x.to_dec_float();
+    let res = ctx
+        .exp(f.repr(), Some(cache))
+        .map_err(|e| format!("exp: {e:?}"))?
+        .value();
+    from_dec_float_trunc(res, scale)
 }
 
-fn bc_ln(x: &BigDecimal, scale: i64) -> Result<BigDecimal, String> {
+fn bc_ln(x: &BcNum, scale: i64, cache: &mut ConstCache) -> Result<BcNum, String> {
     if !x.is_positive() {
         return Err("ln: domain error".to_string());
     }
-    let work = scale + 10;
-    let mut m = x.clone();
-    let mut roots = 0u32;
-    let hi = BigDecimal::from_str("1.5").unwrap();
-    let lo = BigDecimal::from_str("0.5").unwrap();
-    while m > hi || m < lo {
-        if roots >= MAX_BC_REDUCE_ITERS {
-            return Err("ln: argument out of range".to_string());
-        }
-        m = bc_sqrt(&m, work)?;
-        roots += 1;
-    }
-    let one = BigDecimal::one();
-    let two = BigDecimal::from(2);
-    let t = bc_div(&(&m - &one), &(&m + &one), work)?;
-    let t2 = bc_trunc(&(&t * &t), work);
-    let mut power = t;
-    let mut sum = BigDecimal::zero();
-    for k in 0..200i64 {
-        let term = bc_div(&power, &BigDecimal::from(2 * k + 1), work)?;
-        if term.is_zero() {
-            break;
-        }
-        sum = bc_trunc(&(sum + term), work);
-        power = bc_trunc(&(power * &t2), work);
-    }
-    sum = bc_trunc(&(sum * &two), work);
-    for _ in 0..roots {
-        sum = bc_trunc(&(sum * &two), work);
-    }
-    Ok(bc_trunc(&sum, scale))
+    let scale = scale.max(0);
+    let prec = (scale as u64).saturating_add(24).max(32) as usize;
+    let ctx = Context::<HalfEven>::new(prec);
+    let f = x.to_dec_float();
+    let res = ctx
+        .ln(f.repr(), Some(cache))
+        .map_err(|e| format!("ln: {e:?}"))?
+        .value();
+    from_dec_float_trunc(res, scale)
 }
 
-fn bc_atan(x: &BigDecimal, scale: i64) -> Result<BigDecimal, String> {
-    let work = scale + 10;
-    let one = BigDecimal::one();
-    let mut reduced = x.clone();
-    let mut halves = 0u32;
-    let limit = BigDecimal::from_str("0.25").unwrap();
-    while reduced.abs() > limit {
-        if halves >= MAX_BC_REDUCE_ITERS {
-            return Err("atan: argument reduction limit exceeded".to_string());
-        }
-        let sq = bc_trunc(&(&reduced * &reduced), work);
-        let root = bc_sqrt(&(&one + sq), work)?;
-        reduced = bc_div(&reduced, &(&one + root), work)?;
-        halves += 1;
-    }
-    let x2 = bc_trunc(&(&reduced * &reduced), work);
-    let mut power = reduced;
-    let mut sum = BigDecimal::zero();
-    for k in 0..200i64 {
-        let term = bc_div(&power, &BigDecimal::from(2 * k + 1), work)?;
-        if term.is_zero() {
-            break;
-        }
-        sum = if k % 2 == 0 {
-            bc_trunc(&(sum + term), work)
-        } else {
-            bc_trunc(&(sum - term), work)
-        };
-        power = bc_trunc(&(power * &x2), work);
-    }
-    let two = BigDecimal::from(2);
-    for _ in 0..halves {
-        sum = bc_trunc(&(sum * &two), work);
-    }
-    Ok(bc_trunc(&sum, scale))
+fn bc_atan(x: &BcNum, scale: i64, cache: &mut ConstCache) -> Result<BcNum, String> {
+    let scale = scale.max(0);
+    let prec = (scale as u64).saturating_add(16).max(32) as usize;
+    let ctx = Context::<HalfEven>::new(prec);
+    let f = x.to_dec_float();
+    let res = ctx
+        .atan(f.repr(), Some(cache))
+        .map_err(|e| format!("atan: {e:?}"))?
+        .value();
+    from_dec_float_trunc(res, scale)
 }
 
-fn bc_sin_cos(x: &BigDecimal, scale: i64, is_cos: bool) -> Result<BigDecimal, String> {
-    let work = scale + 10;
-    let pi = bc_trunc(&(bc_atan(&BigDecimal::one(), work)? * BigDecimal::from(4)), work);
-    let two_pi = bc_trunc(&(&pi * BigDecimal::from(2)), work);
-    let k = bc_div(x, &two_pi, 0)?;
-    let r = bc_trunc(&(x - &(k * two_pi)), work);
-    let r2 = bc_trunc(&(&r * &r), work);
-
-    let (mut term, mut sum, mut start_n) = if is_cos {
-        (BigDecimal::one(), BigDecimal::one(), 2i64)
+fn bc_sin_cos(
+    x: &BcNum,
+    scale: i64,
+    is_cos: bool,
+    cache: &mut ConstCache,
+) -> Result<BcNum, String> {
+    let scale = scale.max(0);
+    let prec = (scale as u64).saturating_add(16).max(32) as usize;
+    let ctx = Context::<HalfEven>::new(prec);
+    let f = x.to_dec_float();
+    let res = if is_cos {
+        ctx.cos(f.repr(), Some(cache))
+            .map_err(|e| format!("cos: {e:?}"))?
+            .value()
     } else {
-        (r.clone(), r, 3i64)
+        ctx.sin(f.repr(), Some(cache))
+            .map_err(|e| format!("sin: {e:?}"))?
+            .value()
     };
-    let mut neg = true;
-    for _ in 0..150 {
-        let denom = BigDecimal::from((start_n - 1) * start_n);
-        term = bc_div(&(&term * &r2), &denom, work)?;
-        if term.is_zero() {
-            break;
-        }
-        sum = if neg {
-            bc_trunc(&(sum - &term), work)
-        } else {
-            bc_trunc(&(sum + &term), work)
-        };
-        neg = !neg;
-        start_n += 2;
-    }
-    Ok(bc_trunc(&sum, scale))
+    from_dec_float_trunc(res, scale)
 }
 
 // ==================== Lexer & Pratt Evaluator ====================
@@ -553,7 +815,7 @@ enum Flow {
     Normal,
     Break,
     Continue,
-    Return(BigDecimal),
+    Return(BcNum),
     Quit,
 }
 
@@ -567,14 +829,15 @@ struct BcFunc {
 struct BcEval<W: Write> {
     toks: Vec<Tok>,
     pos: usize,
-    vars: HashMap<String, BigDecimal>,
-    arrays: HashMap<(String, i64), BigDecimal>,
+    vars: HashMap<String, BcNum>,
+    arrays: HashMap<(String, i64), BcNum>,
     funcs: HashMap<String, BcFunc>,
     scale: i64,
     ibase: u32,
     obase: u32,
-    last: BigDecimal,
+    last: BcNum,
     mathlib: bool,
+    const_cache: ConstCache,
     out: W,
     broken_pipe: bool,
     steps: usize,
@@ -593,8 +856,9 @@ impl<W: Write> BcEval<W> {
             scale: if mathlib { 20 } else { 0 },
             ibase: 10,
             obase: 10,
-            last: BigDecimal::zero(),
+            last: BcNum::zero(),
             mathlib,
+            const_cache: ConstCache::new(),
             out,
             broken_pipe: false,
             steps: 0,
@@ -652,18 +916,18 @@ impl<W: Write> BcEval<W> {
         Ok(())
     }
 
-    fn get_var(&self, name: &str) -> BigDecimal {
+    fn get_var(&self, name: &str) -> BcNum {
         match name {
-            "scale" => BigDecimal::from(self.scale),
-            "ibase" => BigDecimal::from(self.ibase),
-            "obase" => BigDecimal::from(self.obase),
+            "scale" => BcNum::from(self.scale),
+            "ibase" => BcNum::from(self.ibase),
+            "obase" => BcNum::from(self.obase),
             "last" => self.last.clone(),
-            _ => self.vars.get(name).cloned().unwrap_or_else(BigDecimal::zero),
+            _ => self.vars.get(name).cloned().unwrap_or_else(BcNum::zero),
         }
     }
 
-    fn set_var(&mut self, name: &str, val: BigDecimal) {
-        let i = val.with_scale_round(0, RoundingMode::Down).to_i64().unwrap_or(0);
+    fn set_var(&mut self, name: &str, val: BcNum) {
+        let i = val.to_i64_trunc();
         match name {
             "scale" => self.scale = i.clamp(0, 1000),
             "ibase" => self.ibase = i.clamp(2, 16) as u32,
@@ -730,7 +994,7 @@ impl<W: Write> BcEval<W> {
                     self.peek(),
                     Tok::Newline | Tok::Semi | Tok::RBrace | Tok::Eof
                 ) {
-                    BigDecimal::zero()
+                    BcNum::zero()
                 } else {
                     self.eval_expr()?.0
                 };
@@ -959,7 +1223,7 @@ impl<W: Write> BcEval<W> {
         }
     }
 
-    fn eval_expr(&mut self) -> Result<(BigDecimal, bool), String> {
+    fn eval_expr(&mut self) -> Result<(BcNum, bool), String> {
         if self.expr_depth >= MAX_BC_EXPR_DEPTH {
             return Err(format!(
                 "expression nesting depth exceeded ({MAX_BC_EXPR_DEPTH})"
@@ -971,7 +1235,7 @@ impl<W: Write> BcEval<W> {
         res
     }
 
-    fn eval_assign(&mut self) -> Result<(BigDecimal, bool), String> {
+    fn eval_assign(&mut self) -> Result<(BcNum, bool), String> {
         let save = self.pos;
         if let Tok::Ident(name) = self.peek().clone() {
             self.bump();
@@ -979,7 +1243,7 @@ impl<W: Write> BcEval<W> {
                 self.bump();
                 let (iv, _) = self.eval_expr()?;
                 self.expect(&Tok::RBracket)?;
-                Some(iv.with_scale_round(0, RoundingMode::Down).to_i64().unwrap_or(0))
+                Some(iv.to_i64_trunc())
             } else {
                 None
             };
@@ -1001,7 +1265,7 @@ impl<W: Write> BcEval<W> {
                         .arrays
                         .get(&(name.clone(), k))
                         .cloned()
-                        .unwrap_or_else(BigDecimal::zero),
+                        .unwrap_or_else(BcNum::zero),
                     None => self.get_var(&name),
                 };
                 let next = match op {
@@ -1012,7 +1276,7 @@ impl<W: Write> BcEval<W> {
                     Tok::SlashEq => bc_div(&cur, &rhs, self.scale)?,
                     Tok::PercentEq => bc_rem(&cur, &rhs, self.scale)?,
                     Tok::CaretEq => {
-                        let e = rhs.with_scale_round(0, RoundingMode::Down).to_i64().unwrap_or(0);
+                        let e = rhs.to_i64_trunc();
                         bc_pow(&cur, e, self.scale)?
                     }
                     _ => unreachable!(),
@@ -1030,7 +1294,7 @@ impl<W: Write> BcEval<W> {
         Ok((self.eval_bin(1)?, false))
     }
 
-    fn eval_bin(&mut self, min_prec: u8) -> Result<BigDecimal, String> {
+    fn eval_bin(&mut self, min_prec: u8) -> Result<BcNum, String> {
         let mut lhs = self.eval_unary()?;
         while let Some((lbp, rbp)) = infix_prec(self.peek()) {
             if lbp < min_prec {
@@ -1053,7 +1317,7 @@ impl<W: Write> BcEval<W> {
                 Tok::Slash => bc_div(&lhs, &rhs, self.scale)?,
                 Tok::Percent => bc_rem(&lhs, &rhs, self.scale)?,
                 Tok::Caret => {
-                    let exp = rhs.with_scale_round(0, RoundingMode::Down).to_i64().unwrap_or(0);
+                    let exp = rhs.to_i64_trunc();
                     bc_pow(&lhs, exp, self.scale)?
                 }
                 _ => unreachable!(),
@@ -1062,7 +1326,7 @@ impl<W: Write> BcEval<W> {
         Ok(lhs)
     }
 
-    fn eval_unary(&mut self) -> Result<BigDecimal, String> {
+    fn eval_unary(&mut self) -> Result<BcNum, String> {
         match self.peek().clone() {
             Tok::Minus => { self.bump(); Ok(-self.eval_unary()?) }
             Tok::Plus => { self.bump(); self.eval_unary() }
@@ -1073,7 +1337,7 @@ impl<W: Write> BcEval<W> {
                     return Err("++/-- requires a variable".to_string());
                 };
                 let cur = self.get_var(&name);
-                let next = if inc { cur + BigDecimal::one() } else { cur - BigDecimal::one() };
+                let next = if inc { cur + BcNum::one() } else { cur - BcNum::one() };
                 self.set_var(&name, next.clone());
                 Ok(next)
             }
@@ -1081,7 +1345,7 @@ impl<W: Write> BcEval<W> {
         }
     }
 
-    fn eval_primary(&mut self) -> Result<BigDecimal, String> {
+    fn eval_primary(&mut self) -> Result<BcNum, String> {
         match self.bump() {
             Tok::Num(s) => parse_bc_literal(&s, self.ibase),
             Tok::LParen => {
@@ -1117,20 +1381,20 @@ impl<W: Write> BcEval<W> {
                     self.bump();
                     let (iv, _) = self.eval_expr()?;
                     self.expect(&Tok::RBracket)?;
-                    let k = iv.with_scale_round(0, RoundingMode::Down).to_i64().unwrap_or(0);
+                    let k = iv.to_i64_trunc();
                     return Ok(self
                         .arrays
                         .get(&(name, k))
                         .cloned()
-                        .unwrap_or_else(BigDecimal::zero));
+                        .unwrap_or_else(BcNum::zero));
                 }
                 let cur = self.get_var(&name);
                 if matches!(self.peek(), Tok::PlusPlus | Tok::MinusMinus) {
                     let inc = self.bump() == Tok::PlusPlus;
                     let next = if inc {
-                        &cur + BigDecimal::one()
+                        &cur + BcNum::one()
                     } else {
-                        &cur - BigDecimal::one()
+                        &cur - BcNum::one()
                     };
                     self.set_var(&name, next);
                 }
@@ -1140,26 +1404,26 @@ impl<W: Write> BcEval<W> {
         }
     }
 
-    fn call_user_func(&mut self, func: BcFunc, args: Vec<BigDecimal>) -> Result<BigDecimal, String> {
+    fn call_user_func(&mut self, func: BcFunc, args: Vec<BcNum>) -> Result<BcNum, String> {
         if self.call_depth >= 128 {
             return Err("recursion depth limit exceeded".to_string());
         }
         self.call_depth += 1;
         let saved_pos = self.pos;
-        let mut saved_vars: Vec<(String, Option<BigDecimal>)> =
+        let mut saved_vars: Vec<(String, Option<BcNum>)> =
             Vec::with_capacity(func.params.len() + func.autos.len());
         for (i, p) in func.params.iter().enumerate() {
             saved_vars.push((p.clone(), self.vars.get(p).cloned()));
-            let val = args.get(i).cloned().unwrap_or_else(BigDecimal::zero);
+            let val = args.get(i).cloned().unwrap_or_else(BcNum::zero);
             self.vars.insert(p.clone(), val);
         }
         for a in &func.autos {
             saved_vars.push((a.clone(), self.vars.get(a).cloned()));
-            self.vars.insert(a.clone(), BigDecimal::zero());
+            self.vars.insert(a.clone(), BcNum::zero());
         }
 
         self.pos = func.body_pos;
-        let mut result = Ok(BigDecimal::zero());
+        let mut result = Ok(BcNum::zero());
         loop {
             self.skip_seps();
             if matches!(self.peek(), Tok::RBrace | Tok::Eof) {
@@ -1172,7 +1436,7 @@ impl<W: Write> BcEval<W> {
                     break;
                 }
                 Ok(Flow::Quit) => {
-                    result = Ok(BigDecimal::zero());
+                    result = Ok(BcNum::zero());
                     break;
                 }
                 Ok(Flow::Break | Flow::Continue) => break,
@@ -1198,16 +1462,16 @@ impl<W: Write> BcEval<W> {
         result
     }
 
-    fn call_builtin(&self, name: &str, arg: BigDecimal) -> Result<BigDecimal, String> {
+    fn call_builtin(&mut self, name: &str, arg: BcNum) -> Result<BcNum, String> {
         match name {
             "sqrt" => bc_sqrt(&arg, self.scale),
-            "scale" => Ok(BigDecimal::from(bc_scale(&arg))),
-            "length" => Ok(BigDecimal::from(bc_length(&arg))),
-            "e" if self.mathlib => bc_exp(&arg, self.scale),
-            "l" if self.mathlib => bc_ln(&arg, self.scale),
-            "a" if self.mathlib => bc_atan(&arg, self.scale),
-            "s" if self.mathlib => bc_sin_cos(&arg, self.scale, false),
-            "c" if self.mathlib => bc_sin_cos(&arg, self.scale, true),
+            "scale" => Ok(BcNum::from(bc_scale(&arg))),
+            "length" => Ok(BcNum::from(bc_length(&arg))),
+            "e" if self.mathlib => bc_exp(&arg, self.scale, &mut self.const_cache),
+            "l" if self.mathlib => bc_ln(&arg, self.scale, &mut self.const_cache),
+            "a" if self.mathlib => bc_atan(&arg, self.scale, &mut self.const_cache),
+            "s" if self.mathlib => bc_sin_cos(&arg, self.scale, false, &mut self.const_cache),
+            "c" if self.mathlib => bc_sin_cos(&arg, self.scale, true, &mut self.const_cache),
             other => Err(format!("Function {other} not defined.")),
         }
     }
@@ -1274,5 +1538,53 @@ fn main() {
     if let Err(err) = run() {
         let _ = writeln!(io::stderr(), "bc: {err}");
         process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eval_bc(script: &str, mathlib: bool) -> String {
+        let toks = tokenize(script).unwrap();
+        let mut out = Vec::new();
+        {
+            let mut eval = BcEval::new(toks, mathlib, &mut out);
+            eval.run().unwrap();
+        }
+        String::from_utf8(out).unwrap()
+    }
+
+    #[test]
+    fn basic_arithmetic_scale_and_bases() {
+        assert_eq!(eval_bc("scale=4; 10/3\n", false), "3.3333\n");
+        assert_eq!(eval_bc("scale=2; 1.50 * 2\n", false), "3.00\n");
+        assert_eq!(eval_bc("2^100\n", false), "1267650600228229401496703205376\n");
+        assert_eq!(eval_bc("obase=16; 255\n", false), "FF\n");
+        assert_eq!(eval_bc("ibase=16; FF\n", false), "255\n");
+        assert_eq!(eval_bc("scale=10; sqrt(2)\n", false), "1.4142135623\n");
+    }
+
+    #[test]
+    fn mathlib_high_precision_pi_exp_ln_trig() {
+        // 100 digits of pi via 4*a(1) — impossible with old 200-iter Taylor cap at scale=200+!
+        let pi_200 = eval_bc("scale=200; 4*a(1)\n", true);
+        let pi_trimmed = pi_200.trim();
+        assert!(
+            pi_trimmed.starts_with(
+                "3.1415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679"
+            ),
+            "got: {pi_trimmed}"
+        );
+        assert_eq!(pi_trimmed.len(), 202); // "3." + 200 digits
+
+        let e_30 = eval_bc("scale=30; e(1)\n", true);
+        assert_eq!(e_30.trim(), "2.718281828459045235360287471352");
+
+        let ln_e = eval_bc("scale=20; l(e(1))\n", true);
+        assert!(ln_e.trim().starts_with(".999999999999999999") || ln_e.trim() == "1.00000000000000000000");
+
+        let trig = eval_bc("scale=20; x=1; s(x)^2 + c(x)^2\n", true);
+        assert!(trig.trim().starts_with(".999999999999999999") || trig.trim() == "1.00000000000000000000");
     }
 }
