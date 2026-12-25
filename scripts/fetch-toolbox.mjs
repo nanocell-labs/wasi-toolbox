@@ -12,8 +12,8 @@
  *     `toolbox-v0.3.1`, `toolbox-v0.3.2`, ...) without requiring a Nanocell bump.
  *
  * Suites:
- *   - `base`   -> `packages/toolbox/wasm/`        (16 core WASI 0.3 CLI components)
- *   - `office` -> `packages/toolbox-office/wasm/` (11 office/pdf/media components)
+ *   - `base`   -> `packages/toolbox/wasm/`        (13 core WASI 0.3 CLI components)
+ *   - `office` -> `packages/toolbox-office/wasm/` (10 office/pdf/media components)
  *   - `typst`  -> `packages/toolbox-typst/wasm/`  (1 typst component)
  *   - `all`    -> all three suites (default)
  *
@@ -48,14 +48,14 @@ const SUITES = {
     assetPattern: /^nanocell-toolbox-(?!office-|typst-).+\.tar\.gz$/,
     destDir: path.join(repoRoot, 'packages/toolbox/wasm'),
     manifestPath: null,
-    expectedCount: 16,
+    expectedCount: 13,
   },
   office: {
     assetPrefix: 'nanocell-toolbox-office-',
     assetPattern: /^nanocell-toolbox-office-.+\.tar\.gz$/,
     destDir: path.join(repoRoot, 'packages/toolbox-office/wasm'),
     manifestPath: path.join(repoRoot, 'packages/toolbox-office/nanocell-toolbox.toml'),
-    expectedCount: 11,
+    expectedCount: 10,
   },
   typst: {
     assetPrefix: 'nanocell-toolbox-typst-',

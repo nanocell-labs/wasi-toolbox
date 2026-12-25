@@ -89,8 +89,13 @@ function runWasmOptAsync(wasmOptBin, inputBytes, level) {
 
     // Explicit Wasmtime Component Model safe feature set (avoid `--all-features`, which lets
     // Binaryen emit experimental proposals like `tail-call`/`gc` rejected by Wasmtime 51).
+    // `--low-memory-unused` is safe for all Rust/wasm-ld components (linear memory [0..1024)
+    // is reserved below the stack/data base); `--reorder-functions` compacts LEB128 call indices
+    // and improves I-cache locality with zero semantic change.
     const args = [
       `-${level}`,
+      '--low-memory-unused',
+      '--reorder-functions',
       '--enable-bulk-memory',
       '--enable-sign-ext',
       '--enable-mutable-globals',
@@ -214,7 +219,7 @@ async function runCli() {
   let dir = path.join(repoRoot, 'packages/toolbox/wasm');
   let outDir = null;
   const files = [];
-  let level = 'Os';
+  let level = 'Oz';
   let stripCustom = true;
   let concurrency = Math.max(1, Math.min(os.cpus().length, 6));
 

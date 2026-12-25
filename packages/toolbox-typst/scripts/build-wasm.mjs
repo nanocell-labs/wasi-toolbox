@@ -54,6 +54,7 @@ function verifyWasmBinary(filePath) {
 const argv = process.argv.slice(2);
 let minify = false;
 let verifyOnly = false;
+let useBuildStd = true;
 let toolchain = 'nightly';
 let destDir = DEFAULT_DEST_DIR;
 
@@ -63,13 +64,15 @@ for (let i = 0; i < argv.length; i++) {
     minify = true;
   } else if (arg === '--verify-only') {
     verifyOnly = true;
+  } else if (arg === '--no-build-std') {
+    useBuildStd = false;
   } else if (arg === '--toolchain' && i + 1 < argv.length) {
     toolchain = argv[++i];
   } else if (arg === '--out-dir' && i + 1 < argv.length) {
     destDir = path.resolve(repoRoot, argv[++i]);
   } else if (arg === '--help' || arg === '-h') {
     console.log(
-      'Usage: node scripts/build-wasm.mjs [--minify] [--verify-only] [--toolchain <nightly>] [--out-dir <dir>]'
+      'Usage: node scripts/build-wasm.mjs [--minify] [--no-build-std] [--verify-only] [--toolchain <nightly>] [--out-dir <dir>]'
     );
     process.exit(0);
   } else {
@@ -87,19 +90,32 @@ if (verifyOnly) {
   process.exit(0);
 }
 
-const res = spawnSync(
-  'cargo',
-  [
-    `+${toolchain}`,
-    'build',
-    '--manifest-path',
-    MANIFEST_PATH,
-    '--target',
-    WASM_TARGET,
-    '--release',
-  ],
-  { cwd: repoRoot, stdio: 'inherit', shell: process.platform === 'win32' }
-);
+const cargoArgs = [
+  `+${toolchain}`,
+  'build',
+  '--manifest-path',
+  MANIFEST_PATH,
+  '--target',
+  WASM_TARGET,
+  '--release',
+];
+const env = { ...process.env };
+const extraFlags = ['-C target-feature=+simd128,+extended-const'];
+if (useBuildStd) {
+  cargoArgs.push('-Z', 'build-std=std,panic_abort', '-Z', 'build-std-features=optimize_for_size');
+  extraFlags.push('-Zlocation-detail=none');
+}
+env.RUSTFLAGS = env.RUSTFLAGS
+  ? `${env.RUSTFLAGS} ${extraFlags.join(' ')}`
+  : extraFlags.join(' ');
+
+console.log(`[toolbox-typst] cargo ${cargoArgs.join(' ')}`);
+const res = spawnSync('cargo', cargoArgs, {
+  cwd: repoRoot,
+  env,
+  stdio: 'inherit',
+  shell: process.platform === 'win32',
+});
 if (res.status !== 0) {
   process.exit(res.status ?? 1);
 }

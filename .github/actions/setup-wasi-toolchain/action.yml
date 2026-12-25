@@ -32,6 +32,7 @@ runs:
       with:
         toolchain: ${{ inputs.toolchain }}
         targets: wasm32-wasip3
+        components: rust-src
 
     - name: Cache Cargo artifacts
       uses: Swatinem/rust-cache@v2

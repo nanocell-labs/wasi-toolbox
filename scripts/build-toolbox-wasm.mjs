@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
  * Cross-compile in-repo WASI 0.3 (`wasm32-wasip3`) toolbox components using the
- * single canonical release profile (`opt-level="s"`, fat LTO, `codegen-units=1`,
- * `strip=true`, `panic="abort"`) followed by Binaryen `wasm-opt -Os` when available.
+ * canonical size-optimized release profile (`opt-level="z"`, fat LTO, `codegen-units=1`,
+ * `strip=true`, `panic="abort"`, `-Z build-std=std,panic_abort`,
+ * `-Z build-std-features=optimize_for_size`, `-Zlocation-detail=none`,
+ * `-C target-feature=+simd128,+extended-const`) followed by Binaryen `wasm-opt -Oz` when available.
  *
  * Designed for both local rebuilds and per-component parallel CI matrix jobs
  * in `.github/workflows/toolbox.yml`.
@@ -55,14 +57,6 @@ const COMPONENTS = {
     builtPath: 'crates/bc/target/wasm32-wasip3/release/nanocell-bc.wasm',
     inRepoDefault: true,
   },
-  strings: {
-    outputName: 'strings.wasm',
-    manifestPath: 'crates/strings/Cargo.toml',
-    extraCargoArgs: [],
-    rustflags: null,
-    builtPath: 'crates/strings/target/wasm32-wasip3/release/nanocell-strings.wasm',
-    inRepoDefault: true,
-  },
   utils: {
     outputName: 'utils.wasm',
     manifestPath: 'crates/utils/Cargo.toml',
@@ -90,25 +84,9 @@ const COMPONENTS = {
   curl: {
     outputName: 'curl.wasm',
     manifestPath: 'Cargo.toml',
-    extraCargoArgs: ['-p', 'nanocell-curl', '--bin', 'curl-wasi', '--features', 'wasi'],
+    extraCargoArgs: ['-p', 'nanocell-xh', '--bin', 'http-wasi', '--features', 'wasi'],
     rustflags: null,
-    builtPath: 'target/wasm32-wasip3/release/curl-wasi.wasm',
-    inRepoDefault: true,
-  },
-  wget: {
-    outputName: 'wget.wasm',
-    manifestPath: 'Cargo.toml',
-    extraCargoArgs: ['-p', 'nanocell-curl', '--bin', 'wget-wasi', '--features', 'wasi'],
-    rustflags: null,
-    builtPath: 'target/wasm32-wasip3/release/wget-wasi.wasm',
-    inRepoDefault: true,
-  },
-  xh: {
-    outputName: 'xh.wasm',
-    manifestPath: 'Cargo.toml',
-    extraCargoArgs: ['-p', 'nanocell-xh', '--bin', 'xh-wasi', '--features', 'wasi'],
-    rustflags: null,
-    builtPath: 'target/wasm32-wasip3/release/xh-wasi.wasm',
+    builtPath: 'target/wasm32-wasip3/release/http-wasi.wasm',
     inRepoDefault: true,
   },
 };
@@ -130,7 +108,7 @@ function verifyWasmFile(filePath) {
   }
 }
 
-async function buildComponent(name, { toolchain, outDir, wasmOptTool }) {
+async function buildComponent(name, { toolchain, outDir, wasmOptTool, useBuildStd }) {
   const spec = COMPONENTS[name];
   if (!spec) {
     throw new Error(
@@ -150,7 +128,7 @@ async function buildComponent(name, { toolchain, outDir, wasmOptTool }) {
     WASM_TARGET,
     '--release',
     '--config',
-    'profile.release.opt-level="s"',
+    'profile.release.opt-level="z"',
     '--config',
     'profile.release.lto=true',
     '--config',
@@ -158,13 +136,21 @@ async function buildComponent(name, { toolchain, outDir, wasmOptTool }) {
     '--config',
     'profile.release.strip=true',
     '--config',
-    'profile.release.panic="abort"',
-    ...spec.extraCargoArgs
+    'profile.release.panic="abort"'
   );
+  if (useBuildStd) {
+    cargoArgs.push('-Z', 'build-std=std,panic_abort', '-Z', 'build-std-features=optimize_for_size');
+  }
+  cargoArgs.push(...spec.extraCargoArgs);
 
   const env = { ...process.env };
-  if (spec.rustflags) {
-    env.RUSTFLAGS = env.RUSTFLAGS ? `${env.RUSTFLAGS} ${spec.rustflags}` : spec.rustflags;
+  const rustflags = [];
+  if (env.RUSTFLAGS) rustflags.push(env.RUSTFLAGS);
+  rustflags.push('-C target-feature=+simd128,+extended-const');
+  if (useBuildStd) rustflags.push('-Zlocation-detail=none');
+  if (spec.rustflags) rustflags.push(spec.rustflags);
+  if (rustflags.length > 0) {
+    env.RUSTFLAGS = rustflags.join(' ');
   }
 
   console.log(`[build-toolbox-wasm] (${name}) cargo ${cargoArgs.join(' ')}`);
@@ -182,12 +168,12 @@ async function buildComponent(name, { toolchain, outDir, wasmOptTool }) {
   if (wasmOptTool) {
     const r = await optimizeWasmFile(destAbs, destAbs, {
       wasmOptBin: wasmOptTool.bin,
-      level: 'Os',
+      level: 'Oz',
       stripCustom: true,
     });
     const pct = (((r.beforeBytes - r.afterBytes) / r.beforeBytes) * 100).toFixed(1);
     console.log(
-      `[build-toolbox-wasm] wasm-opt -Os ${spec.outputName}: ${(r.beforeBytes / 1024 / 1024).toFixed(2)} MB -> ${(r.afterBytes / 1024 / 1024).toFixed(2)} MB (-${pct}%)`
+      `[build-toolbox-wasm] wasm-opt -Oz ${spec.outputName}: ${(r.beforeBytes / 1024 / 1024).toFixed(2)} MB -> ${(r.afterBytes / 1024 / 1024).toFixed(2)} MB (-${pct}%)`
     );
   }
   const sizeMb = (fs.statSync(destAbs).size / (1024 * 1024)).toFixed(2);
@@ -201,6 +187,7 @@ const requested = [];
 let buildAll = false;
 let listOnly = false;
 let noOpt = false;
+let useBuildStd = true;
 let toolchain = 'nightly';
 let outDir = path.join(repoRoot, 'packages/toolbox/wasm');
 
@@ -215,6 +202,8 @@ for (let i = 0; i < argv.length; i++) {
     buildAll = true;
   } else if (arg === '--no-opt') {
     noOpt = true;
+  } else if (arg === '--no-build-std') {
+    useBuildStd = false;
   } else if (arg === '--list') {
     listOnly = true;
   } else if (arg === '--toolchain' && i + 1 < argv.length) {
@@ -223,7 +212,7 @@ for (let i = 0; i < argv.length; i++) {
     outDir = path.resolve(repoRoot, argv[++i]);
   } else if (arg === '--help' || arg === '-h') {
     console.log(
-      'Usage: node scripts/build-toolbox-wasm.mjs (--component <name> | --all | --list) [--no-opt] [--toolchain <nightly>] [--out-dir <dir>]'
+      'Usage: node scripts/build-toolbox-wasm.mjs (--component <name> | --all | --list) [--no-opt] [--no-build-std] [--toolchain <nightly>] [--out-dir <dir>]'
     );
     process.exit(0);
   } else {
@@ -260,5 +249,5 @@ if (!noOpt && !wasmOptTool) {
 }
 
 for (const name of targets) {
-  await buildComponent(name, { toolchain, outDir, wasmOptTool });
+  await buildComponent(name, { toolchain, outDir, wasmOptTool, useBuildStd });
 }
