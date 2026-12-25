@@ -8,7 +8,7 @@
  * Usage:
  *   node scripts/plan-toolbox-build.mjs --mode ci --github-output "$GITHUB_OUTPUT"
  *   node scripts/plan-toolbox-build.mjs --mode toolbox --github-output "$GITHUB_OUTPUT"
- *   node scripts/plan-toolbox-build.mjs --mode ci --changed-files wasi/office/src/render.rs
+ *   node scripts/plan-toolbox-build.mjs --mode ci --changed-files crates/office/src/render.rs
  */
 
 import { execFileSync } from 'node:child_process';
@@ -109,20 +109,20 @@ function collectChangedFiles() {
 
 function planFromChangedFiles(changed) {
   for (const f of changed) {
-    if (f.startsWith('wasi/find/')) baseSet.add('find');
-    else if (f.startsWith('wasi/jaq/')) baseSet.add('jaq');
-    else if (f.startsWith('wasi/archive/')) baseSet.add('archive');
-    else if (f.startsWith('wasi/bc/')) baseSet.add('bc');
-    else if (f.startsWith('wasi/strings/')) baseSet.add('strings');
-    else if (f.startsWith('wasi/utils/')) baseSet.add('utils');
-    else if (f.startsWith('wasi/xml/')) baseSet.add('xml');
-    else if (f.startsWith('wasi/git/')) baseSet.add('git');
-    else if (f.startsWith('crates/nanocell-curl/')) {
+    if (f.startsWith('crates/find/')) baseSet.add('find');
+    else if (f.startsWith('crates/jaq/')) baseSet.add('jaq');
+    else if (f.startsWith('crates/archive/')) baseSet.add('archive');
+    else if (f.startsWith('crates/bc/')) baseSet.add('bc');
+    else if (f.startsWith('crates/strings/')) baseSet.add('strings');
+    else if (f.startsWith('crates/utils/')) baseSet.add('utils');
+    else if (f.startsWith('crates/xml/')) baseSet.add('xml');
+    else if (f.startsWith('crates/git/')) baseSet.add('git');
+    else if (f.startsWith('crates/curl/')) {
       baseSet.add('curl');
       baseSet.add('wget');
-    } else if (f.startsWith('crates/nanocell-xh/')) {
+    } else if (f.startsWith('crates/xh/')) {
       baseSet.add('xh');
-    } else if (f.startsWith('crates/nanocell-wasi-init-cwd/')) {
+    } else if (f.startsWith('crates/init-cwd/')) {
       ALL_BASE.forEach((c) => baseSet.add(c));
       ALL_OFFICE.forEach((c) => officeSet.add(c));
       buildTypst = true;
@@ -132,12 +132,12 @@ function planFromChangedFiles(changed) {
     ) {
       ALL_BASE.forEach((c) => baseSet.add(c));
     } else if (
-      f.startsWith('wasi/office/') ||
+      f.startsWith('crates/office/') ||
       f === 'packages/toolbox-office/scripts/build-wasm.mjs'
     ) {
       ALL_OFFICE.forEach((c) => officeSet.add(c));
     } else if (
-      f.startsWith('wasi/typst/') ||
+      f.startsWith('crates/typst/') ||
       f === 'packages/toolbox-typst/scripts/build-wasm.mjs'
     ) {
       buildTypst = true;
@@ -150,7 +150,7 @@ function planFromChangedFiles(changed) {
       f === 'scripts/plan-toolbox-build.mjs' ||
       f === 'Cargo.toml' ||
       f === 'Cargo.lock';
-    if (isCiInfra || f.startsWith('crates/') || f.startsWith('wasi/')) {
+    if (isCiInfra || f.startsWith('crates/')) {
       hasRustChanges = true;
     }
   }

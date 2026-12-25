@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 /**
  * Inspect or bump `[package].version` across standalone WASI 0.3 guest crates
- * under `wasi/<name>/Cargo.toml`.
+ * under `crates/<name>/Cargo.toml`.
  *
  * Versioning rule:
  *   - `x.y` stays aligned with the root `package.json` minor track (unless `--force` is passed).
  *   - `z` (patch) can bump independently from Nanocell's patch version (`0.3.0` -> `0.3.1` -> `0.3.2`).
  *
  * Usage:
- *   pnpm version:wasi                          # List current versions of all wasi/* crates
- *   pnpm version:wasi --check                  # Verify all wasi/* crates share root x.y track
- *   pnpm version:wasi patch                    # Bump patch z across all wasi/* crates (e.g. 0.3.0 -> 0.3.1)
- *   pnpm version:wasi 0.3.2                    # Set exact version across all wasi/* crates
+ *   pnpm version:wasi                          # List current versions of all standalone crates/*
+ *   pnpm version:wasi --check                  # Verify all standalone crates/* share root x.y track
+ *   pnpm version:wasi patch                    # Bump patch z across all standalone crates/* (e.g. 0.3.0 -> 0.3.1)
+ *   pnpm version:wasi 0.3.2                    # Set exact version across all standalone crates/*
  *   pnpm version:wasi --component find,git patch
  *   pnpm version:wasi patch --dry-run
  */
@@ -25,14 +25,14 @@ const PKG_VERSION_RE = /(\[package\]\r?\n(?:(?!\[)[^\r\n]*\r?\n)*?version\s*=\s*
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 export function listWasiCrates() {
-  const wasiRoot = path.join(repoRoot, 'wasi');
-  if (!fs.existsSync(wasiRoot)) return [];
+  const cratesRoot = path.join(repoRoot, 'crates');
+  if (!fs.existsSync(cratesRoot)) return [];
   const crates = [];
-  for (const entry of fs.readdirSync(wasiRoot, { withFileTypes: true }).sort((a, b) =>
+  for (const entry of fs.readdirSync(cratesRoot, { withFileTypes: true }).sort((a, b) =>
     a.name.localeCompare(b.name)
   )) {
     if (!entry.isDirectory()) continue;
-    const manifestPath = path.join(wasiRoot, entry.name, 'Cargo.toml');
+    const manifestPath = path.join(cratesRoot, entry.name, 'Cargo.toml');
     if (!fs.existsSync(manifestPath)) continue;
     const src = fs.readFileSync(manifestPath, 'utf8');
     const match = PKG_VERSION_RE.exec(src);
@@ -48,7 +48,7 @@ export function listWasiCrates() {
 }
 
 /**
- * Update `[package].version` in `wasi/*` Cargo.toml files.
+ * Update `[package].version` in standalone `crates/*` Cargo.toml files.
  *
  * When `onlyIfMajorMinorDiffers` is true (used by `scripts/set-version.mjs`),
  * crates already on the same `x.y` track are left untouched so host patch bumps
@@ -146,10 +146,10 @@ function runCli() {
           'Usage: node scripts/set-wasi-version.mjs [<semver> | patch | --list | --check] [options]',
           '',
           'Options:',
-          '  -l, --list                  List current versions of all wasi/* crates (default when no args)',
-          '  --check                     Verify all wasi/* crates match root package.json x.y track',
+          '  -l, --list                  List current versions of all standalone crates/* (default when no args)',
+          '  --check                     Verify all standalone crates/* match root package.json x.y track',
           '  patch, --patch              Bump patch z (max current z + 1) on the current x.y track',
-          '  -c, --component <a,b>       Limit bump to specific wasi/<name> crate(s)',
+          '  -c, --component <a,b>       Limit bump to specific crates/<name> crate(s)',
           '  --dry-run                   Preview version changes without writing files',
           '  --force                     Allow setting an x.y track different from root package.json',
         ].join('\n')
@@ -192,7 +192,7 @@ function runCli() {
       process.exit(1);
     }
     console.log(
-      `[version:wasi] OK: all ${crates.length} wasi/* crates are on the ${root.track}.x track.`
+      `[version:wasi] OK: all ${crates.length} standalone crates/* are on the ${root.track}.x track.`
     );
     return;
   }
@@ -220,7 +220,7 @@ function runCli() {
   const targetTrack = `${targetMatch[1]}.${targetMatch[2]}`;
   if (!force && targetTrack !== root.track) {
     console.error(
-      `[version:wasi] Refusing to set wasi/* to ${targetVersion}: x.y track (${targetTrack}) differs from root package.json (${root.track}). ` +
+      `[version:wasi] Refusing to set crates/* to ${targetVersion}: x.y track (${targetTrack}) differs from root package.json (${root.track}). ` +
         `Use 'pnpm version:set ${targetVersion}' to bump the minor track together, or pass --force.`
     );
     process.exit(1);
@@ -229,13 +229,13 @@ function runCli() {
   const changed = syncWasiCrateVersions(targetVersion, { components, dryRun });
   const prefix = dryRun ? '[version:wasi] (dry-run)' : '[version:wasi]';
   if (changed.length === 0) {
-    console.log(`${prefix} All selected wasi/* crates are already at ${targetVersion}.`);
+    console.log(`${prefix} All selected standalone crates/* are already at ${targetVersion}.`);
     return;
   }
   for (const c of changed) {
     console.log(`${prefix} ${c.relPath}: ${c.from} -> ${c.to}`);
   }
-  console.log(`${prefix} Updated ${changed.length} wasi/* crate(s) to ${targetVersion}.`);
+  console.log(`${prefix} Updated ${changed.length} standalone crate(s) to ${targetVersion}.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

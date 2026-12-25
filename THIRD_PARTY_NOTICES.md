@@ -42,7 +42,7 @@ This repository builds and packages WebAssembly (WASI 0.3) components distribute
 
 | Project | License | Usage |
 | --- | --- | --- |
-| [bytecodealliance/wit-bindgen](https://github.com/bytecodealliance/wit-bindgen) | Apache-2.0 WITH LLVM-exception | WASI 0.3 Component Model guest WIT bindings across `crates/nanocell-curl`, `wasi/office`, and `wasi/typst`. |
+| [bytecodealliance/wit-bindgen](https://github.com/bytecodealliance/wit-bindgen) | Apache-2.0 WITH LLVM-exception | WASI 0.3 Component Model guest WIT bindings across `crates/curl`, `crates/office`, and `crates/typst`. |
 | [WebAssembly/binaryen](https://github.com/WebAssembly/binaryen) (`wasm-opt`) | Apache-2.0 | Build-time WebAssembly size optimization pass (not bundled in artifacts). |
 
 ---

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Cross-compile the 5 upstream Rust CLI crates (`coreutils`, `rg`, `sed`, `diffutils`, `awk-rs`)
- * to WASI 0.3 (`wasm32-wasip3`) with `nanocell-wasi-init-cwd` injected at `main()` startup so
+ * to WASI 0.3 (`wasm32-wasip3`) with `nanocell-init-cwd` injected at `main()` startup so
  * every toolbox component honors `wasi:cli/environment.get-initial-cwd` and runs cleanly with a
  * single `/` root preopen.
  *
@@ -156,8 +156,8 @@ function preparePatchedGrepCli(grepCliDirName, buildRoot) {
 function patchCrateWithInitCwd(workDir, spec, initCwdPath, patchCrates) {
   const cargoTomlPath = path.join(workDir, 'Cargo.toml');
   let cargoToml = fs.readFileSync(cargoTomlPath, 'utf8');
-  if (!cargoToml.includes('nanocell-wasi-init-cwd')) {
-    const depLine = `nanocell-wasi-init-cwd = { path = ${JSON.stringify(initCwdPath)} }\n`;
+  if (!cargoToml.includes('nanocell-init-cwd')) {
+    const depLine = `nanocell-init-cwd = { path = ${JSON.stringify(initCwdPath)} }\n`;
     if (cargoToml.includes('[dependencies]')) {
       cargoToml = cargoToml.replace('[dependencies]\n', `[dependencies]\n${depLine}`);
     } else {
@@ -174,14 +174,14 @@ function patchCrateWithInitCwd(workDir, spec, initCwdPath, patchCrates) {
 
   const mainPath = path.join(workDir, spec.mainRelPath);
   let mainSrc = fs.readFileSync(mainPath, 'utf8');
-  if (!mainSrc.includes('nanocell_wasi_init_cwd::init_cwd()')) {
+  if (!mainSrc.includes('nanocell_init_cwd::init_cwd()')) {
     const match = mainSrc.match(spec.mainPattern);
     if (!match) {
       throw new Error(`Failed to locate fn main() in ${mainPath}`);
     }
     mainSrc = mainSrc.replace(
       spec.mainPattern,
-      `${match[0]}\n    nanocell_wasi_init_cwd::init_cwd();`
+      `${match[0]}\n    nanocell_init_cwd::init_cwd();`
     );
     fs.writeFileSync(mainPath, mainSrc, 'utf8');
   }
@@ -200,7 +200,7 @@ async function buildUpstreamComponent(name, { toolchain, outDir, wasmOptTool, bu
   fs.rmSync(workDir, { recursive: true, force: true });
   fs.cpSync(srcDir, workDir, { recursive: true });
 
-  const initCwdPath = path.join(repoRoot, 'crates', 'nanocell-wasi-init-cwd');
+  const initCwdPath = path.join(repoRoot, 'crates', 'init-cwd');
   const patchCrates = [];
   const cargoEnv = { ...process.env, LANG: 'C', LC_ALL: 'C' };
   if (spec.uucoreDir) {

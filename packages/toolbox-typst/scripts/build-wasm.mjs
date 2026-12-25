@@ -19,10 +19,10 @@ const repoRoot = path.resolve(pkgRoot, '../..');
 
 const WASM_TARGET = 'wasm32-wasip3';
 const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d]);
-const MANIFEST_PATH = path.join(repoRoot, 'wasi/typst/Cargo.toml');
+const MANIFEST_PATH = path.join(repoRoot, 'crates/typst/Cargo.toml');
 const BUILT_PATH = path.join(
   repoRoot,
-  'wasi/typst/target/wasm32-wasip3/release/nanocell-typst.wasm'
+  'crates/typst/target/wasm32-wasip3/release/nanocell-typst.wasm'
 );
 const DEFAULT_DEST_DIR = path.join(pkgRoot, 'wasm');
 

@@ -1,0 +1,5 @@
+# Local workspace override so `wkg fetch` works offline from this repository.
+# External projects can delete `[overrides]` and run:
+#   wkg fetch --config ../../wkg-config.toml
+[overrides]
+"nanocell:office" = { path = "../../crates/office/wit" }

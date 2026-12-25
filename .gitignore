@@ -1,10 +1,10 @@
 node_modules/
 dist/
 target/
-wasi/*/target/
-wasi/examples/*/target/
-wasi/examples/*/wit/deps/
-wasi/examples/*/wkg.lock
+crates/*/target/
+examples/*/target/
+examples/*/wit/deps/
+examples/*/wkg.lock
 *.tsbuildinfo
 .DS_Store
 *.log

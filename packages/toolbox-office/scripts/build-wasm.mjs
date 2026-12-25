@@ -26,8 +26,8 @@ const repoRoot = path.resolve(pkgRoot, '../..');
 
 const WASM_TARGET = 'wasm32-wasip3';
 const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d]);
-const MANIFEST_PATH = path.join(repoRoot, 'wasi/office/Cargo.toml');
-const TARGET_RELEASE_DIR = path.join(repoRoot, 'wasi/office/target/wasm32-wasip3/release');
+const MANIFEST_PATH = path.join(repoRoot, 'crates/office/Cargo.toml');
+const TARGET_RELEASE_DIR = path.join(repoRoot, 'crates/office/target/wasm32-wasip3/release');
 const DEFAULT_DEST_DIR = path.join(pkgRoot, 'wasm');
 
 const COMPONENTS = [

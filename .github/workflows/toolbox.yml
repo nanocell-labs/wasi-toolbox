@@ -4,10 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'crates/nanocell-curl/**'
-      - 'crates/nanocell-xh/**'
-      - 'crates/nanocell-wasi-init-cwd/**'
-      - 'wasi/**'
+      - 'crates/**'
       - 'scripts/build-toolbox-wasm.mjs'
       - 'scripts/build-upstream-toolbox-wasm.mjs'
       - 'scripts/optimize-toolbox-wasm.mjs'
@@ -125,14 +122,14 @@ jobs:
           cache-key: toolbox-base
           workspaces: |
             .
-            wasi/find
-            wasi/jaq
-            wasi/archive
-            wasi/bc
-            wasi/strings
-            wasi/utils
-            wasi/xml
-            wasi/git
+            crates/find
+            crates/jaq
+            crates/archive
+            crates/bc
+            crates/strings
+            crates/utils
+            crates/xml
+            crates/git
 
       - name: Cross-compile & optimize base components
         env:
@@ -165,7 +162,7 @@ jobs:
         with:
           toolchain: ${{ needs.detect.outputs.toolchain }}
           cache-key: toolbox-office
-          workspaces: wasi/office
+          workspaces: crates/office
 
       - name: Cross-compile & optimize office components
         env:
@@ -199,7 +196,7 @@ jobs:
         with:
           toolchain: ${{ needs.detect.outputs.toolchain }}
           cache-key: toolbox-typst
-          workspaces: wasi/typst
+          workspaces: crates/typst
 
       - name: Cross-compile & optimize typst.wasm
         env:
