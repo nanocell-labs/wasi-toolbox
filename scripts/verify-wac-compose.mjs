@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * End-to-end verification of `wkg` + `wac` (`wac plug` and `wac compose`) using
- * `wasi/examples/wac-compose` and prebuilt WASI 0.3 components (`chart.wasm` & `diagram.wasm`).
+ * `examples/wac-compose` and prebuilt WASI 0.3 components (`chart.wasm` & `diagram.wasm`).
  *
  * Steps:
- *   1. `wkg fetch` inside `wasi/examples/wac-compose` (resolves `nanocell:office@0.1.0` via `wkg.toml`)
+ *   1. `wkg fetch` inside `examples/wac-compose` (resolves `nanocell:office@0.1.0` via `wkg.toml`)
  *   2. `cargo +<toolchain> build --target wasm32-wasip3 --release`
  *   3. `wac plug` + `wasm-tools validate`
  *   4. `wac compose compose.wac` + `wasm-tools validate`
@@ -49,7 +49,7 @@ for (const tool of ['wkg', 'wac', 'wasm-tools', 'cargo']) {
   }
 }
 
-const exampleDir = path.join(repoRoot, 'wasi/examples/wac-compose');
+const exampleDir = path.join(repoRoot, 'examples/wac-compose');
 const chartWasm = path.join(repoRoot, 'packages/toolbox-office/wasm/chart.wasm');
 const diagramWasm = path.join(repoRoot, 'packages/toolbox-office/wasm/diagram.wasm');
 

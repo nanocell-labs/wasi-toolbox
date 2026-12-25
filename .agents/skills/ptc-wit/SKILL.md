@@ -39,7 +39,7 @@ Nanocell's `nanocell-engine` (`crates/nanocell-engine/src/wit_ptc.rs`) reflects 
 4. **Always Use `async func` for Any WASI 0.3 I/O**
    - In `wasm32-wasip3`, `std::fs` and `wasi:http` perform async WASI 0.3 waits (`waitable-set.wait`). Calling them inside a synchronous WIT `func` traps with `cannot block a synchronous task before returning`.
    - Declare every PTC WIT function that touches VFS or network as `async func(...)`.
-   - Call `nanocell_wasi_init_cwd::init_cwd()` at the start of any guest function that accepts relative VFS paths.
+   - Call `nanocell_init_cwd::init_cwd()` at the start of any guest function that accepts relative VFS paths.
 
 5. **Zero-Copy & Streaming Rules**
    - **Files on VFS (preferred for large documents)**: accept/return VFS `path: string`. The guest reads/writes directly through Nanocell's `fs_p3` VFS streams with 0 bytes copied across the Core Sandbox interpreter boundary.
@@ -65,7 +65,7 @@ Nanocell's `nanocell-engine` (`crates/nanocell-engine/src/wit_ptc.rs`) reflects 
 ### 1. `Cargo.toml`
 ```toml
 [dependencies]
-nanocell-wasi-init-cwd = { path = "../init-cwd" }
+nanocell-init-cwd = { path = "../init-cwd" }
 wit-bindgen = { version = "0.64", default-features = false, features = ["macros", "realloc", "std", "async", "async-spawn"] }
 ```
 
@@ -117,7 +117,7 @@ impl bindings::exports::nanocell::example::example::Guest for ExampleWit {
     async fn inspect(
         path: String,
     ) -> Result<bindings::exports::nanocell::example::example::Summary, String> {
-        nanocell_wasi_init_cwd::init_cwd();
+        nanocell_init_cwd::init_cwd();
         let _bytes = std::fs::read(&path).map_err(|e| format!("read '{path}': {e}"))?;
         Ok(bindings::exports::nanocell::example::example::Summary {
             pages: 1,
@@ -145,7 +145,7 @@ use my_crate::wit_example::ExampleWit;
 my_crate::wit_example::bindings::export!(ExampleWit with_types_in my_crate::wit_example::bindings);
 
 fn main() {
-    nanocell_wasi_init_cwd::init_cwd();
+    nanocell_init_cwd::init_cwd();
     // Existing Core Sandbox CLI entrypoint (exported as wasi:cli/run@0.3.0)
 }
 ```
@@ -165,5 +165,5 @@ fn main() {
 
 Reference implementation:
 - Engine reflection & invocation: `crates/nanocell-engine/src/wit_ptc.rs`
-- Dual-export guest example: `wasi/office/wit/pdf.wit`, `wasi/office/src/wit_pdf.rs`, `wasi/office/src/bin/pdf.rs`
+- Dual-export guest example: `crates/office/wit/pdf.wit`, `crates/office/src/wit_pdf.rs`, `crates/office/src/bin/pdf.rs`
 - Integration tests: `crates/nanocell-engine/tests/wit_dual_export_poc.rs`

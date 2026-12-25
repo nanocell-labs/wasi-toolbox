@@ -4,7 +4,7 @@
  * and publish `nanocell-labs/wasi-toolbox` WASI 0.3 WIT packages & component binaries
  * to an OCI registry (GHCR by default) via `wkg oci push`.
  *
- * Namespace layout (matches `wasi/wkg-config.toml`):
+ * Namespace layout (matches `wkg-config.toml`):
  *   - WIT interface packages (`nanocell:*`):
  *       ghcr.io/<owner>/nanocell/office:<wit-version>
  *       ghcr.io/<owner>/nanocell/typst:<wit-version>
@@ -33,8 +33,8 @@ const WIT_PACKAGES = [
     id: 'office',
     namespace: 'nanocell',
     name: 'office',
-    witDir: 'wasi/office/wit',
-    entryWit: 'wasi/office/wit/office.wit',
+    witDir: 'crates/office/wit',
+    entryWit: 'crates/office/wit/office.wit',
     description:
       'WASI 0.3 async WIT interfaces for pure-Rust Office, PDF, Email, Calendar, Chart, Diagram, Image & Render components',
   },
@@ -42,8 +42,8 @@ const WIT_PACKAGES = [
     id: 'typst',
     namespace: 'nanocell',
     name: 'typst',
-    witDir: 'wasi/typst/wit',
-    entryWit: 'wasi/typst/wit/typst.wit',
+    witDir: 'crates/typst/wit',
+    entryWit: 'crates/typst/wit/typst.wit',
     description: 'WASI 0.3 async WIT interface for pure-Rust Typst PDF/SVG typesetting component',
   },
 ];

@@ -417,7 +417,7 @@ dependencies = [
  "httpdate",
  "lexopt",
  "mime_guess",
- "nanocell-wasi-init-cwd",
+ "nanocell-init-cwd",
  "netrc",
  "percent-encoding",
  "regex",
@@ -429,7 +429,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "nanocell-wasi-init-cwd"
+name = "nanocell-init-cwd"
 version = "0.3.1"
 
 [[package]]
@@ -439,7 +439,7 @@ dependencies = [
  "flate2",
  "lexopt",
  "nanocell-curl",
- "nanocell-wasi-init-cwd",
+ "nanocell-init-cwd",
  "serde",
  "serde_json",
 ]

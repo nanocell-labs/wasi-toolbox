@@ -1,21 +1,22 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/nanocell-curl",
-    "crates/nanocell-xh",
-    "crates/nanocell-wasi-init-cwd",
+    "crates/curl",
+    "crates/xh",
+    "crates/init-cwd",
 ]
 exclude = [
-    "wasi/archive",
-    "wasi/bc",
-    "wasi/find",
-    "wasi/git",
-    "wasi/jaq",
-    "wasi/office",
-    "wasi/strings",
-    "wasi/typst",
-    "wasi/utils",
-    "wasi/xml",
+    "crates/archive",
+    "crates/bc",
+    "crates/find",
+    "crates/git",
+    "crates/jaq",
+    "crates/office",
+    "crates/strings",
+    "crates/typst",
+    "crates/utils",
+    "crates/xml",
+    "examples/wac-compose",
 ]
 
 [workspace.package]

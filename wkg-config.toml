@@ -1,0 +1,18 @@
+# Nanocell WASI 0.3 WIT & Component OCI Registry Configuration for `wkg` (`wasm-pkg-tools`)
+#
+# Pull typed WIT interface packages (`nanocell:*`) or prebuilt WASI 0.3 components (`nanocell-wasm:*`):
+#   wkg get --config wkg-config.toml nanocell:office@0.1.0
+#   wkg get --config wkg-config.toml nanocell:typst@0.1.0
+#   wkg get --config wkg-config.toml nanocell-wasm:diagram
+#   wkg fetch --config wkg-config.toml ./wit
+#
+# Or merge `[namespace_registries]` into your global `~/.config/wasm-pkg/config.toml`.
+
+[namespace_registries]
+# Typed WIT interface packages (`crates/office/wit`, `crates/typst/wit`)
+# Resolves `nanocell:<pkg>@<ver>` -> `ghcr.io/nanocell-labs/nanocell/<pkg>:<ver>`
+nanocell = { registry = "ghcr.io", metadata = { preferredProtocol = "oci", oci = { namespacePrefix = "nanocell-labs/" } } }
+
+# Prebuilt standard WASI 0.3 `.wasm` component binaries (28 base + office + typst components)
+# Resolves `nanocell-wasm:<name>@<ver>` -> `ghcr.io/nanocell-labs/nanocell-wasm/<name>:<ver>`
+nanocell-wasm = { registry = "ghcr.io", metadata = { preferredProtocol = "oci", oci = { namespacePrefix = "nanocell-labs/" } } }
