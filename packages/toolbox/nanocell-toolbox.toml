@@ -3,7 +3,7 @@
 schema_version = 1
 id = "base"
 name = "@nanocell/toolbox"
-version = "0.3.1"
+version = "0.3.14"
 abi = "wasip3"
 title = "Base WASI 0.3 CLI Toolbox"
 title_zh = "基础 WASI 0.3 命令行工具箱"

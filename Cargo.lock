@@ -407,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "nanocell-curl"
-version = "0.3.1"
+version = "0.3.14"
 dependencies = [
  "base64",
  "brotli",
@@ -430,11 +430,11 @@ dependencies = [
 
 [[package]]
 name = "nanocell-init-cwd"
-version = "0.3.1"
+version = "0.3.14"
 
 [[package]]
 name = "nanocell-xh"
-version = "0.3.1"
+version = "0.3.14"
 dependencies = [
  "flate2",
  "lexopt",

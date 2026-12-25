@@ -17,7 +17,7 @@ on:
         type: string
         default: ''
       publish_oci:
-        description: 'Publish WASI 0.3 WIT packages & all 28 components to GHCR via `wkg oci push`'
+        description: 'Publish WASI 0.3 WIT packages & all 24 components to GHCR via `wkg oci push`'
         required: false
         type: boolean
         default: true
@@ -82,7 +82,7 @@ jobs:
             node scripts/fetch-toolbox.mjs --suite all --track "$MINOR_TRACK" --fallback-previous --sync-manifests
           fi
 
-      - name: Verify all 28 WASI 0.3 components
+      - name: Verify all 24 WASI 0.3 components
         run: |
           node scripts/package-toolbox.mjs --verify-only
           node packages/toolbox-office/scripts/build-wasm.mjs --verify-only
@@ -101,7 +101,7 @@ jobs:
           wasm-tools --version
           wkg --version
 
-      - name: Validate all 28 WASI 0.3 components & build WIT packages
+      - name: Validate all 24 WASI 0.3 components & build WIT packages
         run: |
           for f in packages/toolbox/wasm/*.wasm packages/toolbox-office/wasm/*.wasm packages/toolbox-typst/wasm/*.wasm; do
             wasm-tools validate "$f"
