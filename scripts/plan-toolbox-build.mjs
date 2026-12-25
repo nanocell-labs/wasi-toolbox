@@ -16,7 +16,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { repoRoot } from './_lib.mjs';
 
-const ALL_BASE = ['find', 'jaq', 'archive', 'bc', 'strings', 'utils', 'xml', 'git', 'curl', 'wget', 'xh'];
+const ALL_BASE = ['find', 'jaq', 'archive', 'bc', 'utils', 'xml', 'git', 'curl'];
 const ALL_UPSTREAM = ['coreutils', 'rg', 'sed', 'diffutils', 'awk-rs'];
 
 /**
@@ -113,15 +113,11 @@ function planFromChangedFiles(changed) {
     else if (f.startsWith('crates/jaq/')) baseSet.add('jaq');
     else if (f.startsWith('crates/archive/')) baseSet.add('archive');
     else if (f.startsWith('crates/bc/')) baseSet.add('bc');
-    else if (f.startsWith('crates/strings/')) baseSet.add('strings');
     else if (f.startsWith('crates/utils/')) baseSet.add('utils');
     else if (f.startsWith('crates/xml/')) baseSet.add('xml');
     else if (f.startsWith('crates/git/')) baseSet.add('git');
-    else if (f.startsWith('crates/curl/')) {
+    else if (f.startsWith('crates/curl/') || f.startsWith('crates/xh/')) {
       baseSet.add('curl');
-      baseSet.add('wget');
-    } else if (f.startsWith('crates/xh/')) {
-      baseSet.add('xh');
     } else if (f.startsWith('crates/init-cwd/')) {
       ALL_BASE.forEach((c) => baseSet.add(c));
       ALL_OFFICE.forEach((c) => officeSet.add(c));
@@ -131,6 +127,8 @@ function planFromChangedFiles(changed) {
       f === 'scripts/optimize-toolbox-wasm.mjs'
     ) {
       ALL_BASE.forEach((c) => baseSet.add(c));
+    } else if (f === 'scripts/build-upstream-toolbox-wasm.mjs') {
+      ALL_UPSTREAM.forEach((c) => upstreamSet.add(c));
     } else if (
       f.startsWith('crates/office/') ||
       f === 'packages/toolbox-office/scripts/build-wasm.mjs'

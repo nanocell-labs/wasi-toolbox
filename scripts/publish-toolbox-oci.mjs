@@ -106,23 +106,18 @@ const OCI_COMPONENTS = [
     description: 'Arbitrary-precision bc calculator compiled to WASI 0.3 (wasm32-wasip3)',
   },
   {
-    name: 'strings',
-    suite: 'base',
-    file: 'packages/toolbox/wasm/strings.wasm',
-    description: 'Binary strings extractor compiled to WASI 0.3 (wasm32-wasip3)',
-  },
-  {
     name: 'utils',
     suite: 'base',
     file: 'packages/toolbox/wasm/utils.wasm',
     description:
-      'Pure-Rust multicall CLI utilities (iconv/dos2unix/unix2dos/jo/gron/patch/file/xxd/column/rev) compiled to WASI 0.3',
+      'Pure-Rust multicall CLI utilities (iconv/dos2unix/unix2dos/jo/gron/patch/file/xxd/column/rev/strings/tree/envsubst/uuidgen/ulid/urlencode/urldecode/semver) compiled to WASI 0.3',
   },
   {
     name: 'xml',
     suite: 'base',
     file: 'packages/toolbox/wasm/xml.wasm',
-    description: 'XXE-safe pure-Rust xmllint & xmlstarlet XML CLI compiled to WASI 0.3 (wasm32-wasip3)',
+    description:
+      'Pure-Rust multicall XML & HTML5 CLI (xmllint/xmlstarlet/htmlq/html2md) compiled to WASI 0.3 (wasm32-wasip3)',
   },
   {
     name: 'git',
@@ -134,19 +129,8 @@ const OCI_COMPONENTS = [
     name: 'curl',
     suite: 'base',
     file: 'packages/toolbox/wasm/curl.wasm',
-    description: 'curl-compatible HTTP client over wasi:http/client@0.3.0',
-  },
-  {
-    name: 'wget',
-    suite: 'base',
-    file: 'packages/toolbox/wasm/wget.wasm',
-    description: 'wget-compatible HTTP downloader over wasi:http/client@0.3.0',
-  },
-  {
-    name: 'xh',
-    suite: 'base',
-    file: 'packages/toolbox/wasm/xh.wasm',
-    description: 'xh/HTTPie-compatible HTTP client over wasi:http/client@0.3.0',
+    description:
+      'Multicall HTTP client (curl/wget/xh/http/https) over wasi:http/client@0.3.0',
   },
 
   // Office dual-export suite (11 components: CLI + typed async WIT exports)
@@ -208,13 +192,8 @@ const OCI_COMPONENTS = [
     name: 'render',
     suite: 'office',
     file: 'packages/toolbox-office/wasm/render.wasm',
-    description: 'Pure-Rust PDF (hayro) & SVG (resvg) rasterizer to PNG/JPEG streams (WASI 0.3 CLI + WIT)',
-  },
-  {
-    name: 'diagram',
-    suite: 'office',
-    file: 'packages/toolbox-office/wasm/diagram.wasm',
-    description: 'Pure-Rust Mermaid & Graphviz DOT diagram renderer to SVG/PNG streams (WASI 0.3 CLI + WIT)',
+    description:
+      'Pure-Rust PDF (hayro), SVG (resvg), Mermaid & Graphviz DOT renderer to SVG/PNG/JPEG streams (WASI 0.3 CLI + WIT)',
   },
 
   // Typst dual-export suite (1 component)

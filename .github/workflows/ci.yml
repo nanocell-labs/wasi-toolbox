@@ -65,7 +65,6 @@ jobs:
             crates/jaq
             crates/archive
             crates/bc
-            crates/strings
             crates/utils
             crates/xml
             crates/git
@@ -171,6 +170,7 @@ jobs:
       - name: Run cargo test --workspace and standalone WASI unit tests
         run: |
           cargo test --workspace
+          cargo test --manifest-path crates/bc/Cargo.toml
           cargo test --manifest-path crates/xml/Cargo.toml
           cargo test --manifest-path crates/utils/Cargo.toml
 

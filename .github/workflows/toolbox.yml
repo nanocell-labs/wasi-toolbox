@@ -126,7 +126,6 @@ jobs:
             crates/jaq
             crates/archive
             crates/bc
-            crates/strings
             crates/utils
             crates/xml
             crates/git
