@@ -6,7 +6,9 @@ license = "MIT"
 description = "Pure-Rust WASI 0.3 arbitrary-precision bc calculator for Nanocell"
 
 [dependencies]
-bigdecimal = "0.4"
+dashu-base = { version = "0.6", default-features = false, features = ["std"] }
+dashu-float = { version = "0.6", default-features = false, features = ["std"] }
+dashu-int = { version = "0.6", default-features = false, features = ["std"] }
 lexopt = "0.3"
 nanocell-init-cwd = { path = "../init-cwd" }
 
