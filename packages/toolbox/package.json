@@ -2,7 +2,7 @@
   "name": "@nanocell/toolbox",
   "version": "0.3.1",
   "type": "module",
-  "description": "Base WASI 0.3 sandbox CLI toolbox components (coreutils, rg, sed, awk, diffutils, jaq, find, archive/tar, bc, strings, curl, wget, xh, git) for Nanocell and WASI 0.3 runtimes",
+  "description": "Base WASI 0.3 sandbox CLI toolbox components (coreutils, rg, sed, awk, diffutils, jaq, find, archive/tar, bc, strings, utils, xml, curl, wget, xh, git) for Nanocell and WASI 0.3 runtimes",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

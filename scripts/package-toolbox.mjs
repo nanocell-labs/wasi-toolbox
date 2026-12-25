@@ -80,6 +80,12 @@ const REQUIRED_COMPONENTS = [
   },
   { file: 'bc.wasm', source: 'in-repo', commands: ['bc'] },
   { file: 'strings.wasm', source: 'in-repo', commands: ['strings'] },
+  {
+    file: 'utils.wasm',
+    source: 'in-repo',
+    commands: ['iconv', 'dos2unix', 'unix2dos', 'jo', 'gron', 'patch', 'file', 'xxd', 'column', 'rev'],
+  },
+  { file: 'xml.wasm', source: 'in-repo', commands: ['xmllint', 'xmlstarlet'] },
   { file: 'curl.wasm', source: 'in-repo', commands: ['curl'] },
   { file: 'git.wasm', source: 'in-repo', commands: ['git'] },
   { file: 'wget.wasm', source: 'in-repo', commands: ['wget'] },

@@ -123,6 +123,8 @@ jobs:
             wasi/archive
             wasi/bc
             wasi/strings
+            wasi/utils
+            wasi/xml
             wasi/git
 
       - name: Cross-compile & optimize base components

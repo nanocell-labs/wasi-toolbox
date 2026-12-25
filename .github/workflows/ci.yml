@@ -32,8 +32,11 @@ jobs:
         with:
           key: ci-rust-host
 
-      - name: Run cargo test --workspace
-        run: cargo test --workspace
+      - name: Run cargo test --workspace and standalone WASI unit tests
+        run: |
+          cargo test --workspace
+          cargo test --manifest-path wasi/xml/Cargo.toml
+          cargo test --manifest-path wasi/utils/Cargo.toml
 
   node-packages:
     name: Build, verify, and test npm toolbox packages

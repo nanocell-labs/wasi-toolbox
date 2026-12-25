@@ -63,6 +63,22 @@ const COMPONENTS = {
     builtPath: 'wasi/strings/target/wasm32-wasip3/release/nanocell-strings.wasm',
     inRepoDefault: true,
   },
+  utils: {
+    outputName: 'utils.wasm',
+    manifestPath: 'wasi/utils/Cargo.toml',
+    extraCargoArgs: [],
+    rustflags: null,
+    builtPath: 'wasi/utils/target/wasm32-wasip3/release/nanocell-utils.wasm',
+    inRepoDefault: true,
+  },
+  xml: {
+    outputName: 'xml.wasm',
+    manifestPath: 'wasi/xml/Cargo.toml',
+    extraCargoArgs: [],
+    rustflags: null,
+    builtPath: 'wasi/xml/target/wasm32-wasip3/release/nanocell-xml.wasm',
+    inRepoDefault: true,
+  },
   git: {
     outputName: 'git.wasm',
     manifestPath: 'wasi/git/Cargo.toml',

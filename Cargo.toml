@@ -14,6 +14,8 @@ exclude = [
     "wasi/office",
     "wasi/strings",
     "wasi/typst",
+    "wasi/utils",
+    "wasi/xml",
 ]
 
 [workspace.package]
