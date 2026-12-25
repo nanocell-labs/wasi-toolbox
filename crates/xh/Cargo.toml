@@ -28,3 +28,8 @@ path = "src/main.rs"
 name = "xh-wasi"
 path = "src/bin/xh-wasi.rs"
 required-features = ["wasi"]
+
+[[bin]]
+name = "http-wasi"
+path = "src/bin/http-wasi.rs"
+required-features = ["wasi"]

@@ -51,9 +51,9 @@ for (const tool of ['wkg', 'wac', 'wasm-tools', 'cargo']) {
 
 const exampleDir = path.join(repoRoot, 'examples/wac-compose');
 const chartWasm = path.join(repoRoot, 'packages/toolbox-office/wasm/chart.wasm');
-const diagramWasm = path.join(repoRoot, 'packages/toolbox-office/wasm/diagram.wasm');
+const renderWasm = path.join(repoRoot, 'packages/toolbox-office/wasm/render.wasm');
 
-for (const wasmPath of [chartWasm, diagramWasm]) {
+for (const wasmPath of [chartWasm, renderWasm]) {
   if (!fs.existsSync(wasmPath)) {
     throw new Error(
       `Missing ${path.relative(repoRoot, wasmPath)}. Run \`pnpm toolbox:fetch\` first.`
@@ -92,7 +92,7 @@ runCommand('wac', [
   '--plug',
   chartWasm,
   '--plug',
-  diagramWasm,
+  renderWasm,
   '-o',
   plugOut,
 ]);
@@ -109,7 +109,7 @@ runCommand(
     '--dep',
     `nanocell-wasm:chart=${chartWasm}`,
     '--dep',
-    `nanocell-wasm:diagram=${diagramWasm}`,
+    `nanocell-wasm:render=${renderWasm}`,
     '-o',
     composeOut,
   ],

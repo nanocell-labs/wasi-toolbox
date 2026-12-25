@@ -41,7 +41,6 @@ const COMPONENTS = [
   { id: 'chart', bin: 'chart', features: 'chart', outputFile: 'chart.wasm' },
   { id: 'image', bin: 'image', features: 'img', outputFile: 'image.wasm' },
   { id: 'render', bin: 'render', features: 'render', outputFile: 'render.wasm' },
-  { id: 'diagram', bin: 'diagram', features: 'diagram', outputFile: 'diagram.wasm' },
 ];
 
 function verifyWasmBinary(filePath) {
@@ -74,6 +73,7 @@ function verifyWasmBinary(filePath) {
 const argv = process.argv.slice(2);
 let minify = false;
 let verifyOnly = false;
+let useBuildStd = true;
 let toolchain = 'nightly';
 let destDir = DEFAULT_DEST_DIR;
 const requested = [];
@@ -84,6 +84,8 @@ for (let i = 0; i < argv.length; i++) {
     minify = true;
   } else if (arg === '--verify-only') {
     verifyOnly = true;
+  } else if (arg === '--no-build-std') {
+    useBuildStd = false;
   } else if (arg === '--component' && i + 1 < argv.length) {
     for (const part of argv[++i].split(',')) {
       const trimmed = part.trim();
@@ -95,7 +97,7 @@ for (let i = 0; i < argv.length; i++) {
     destDir = path.resolve(repoRoot, argv[++i]);
   } else if (arg === '--help' || arg === '-h') {
     console.log(
-      'Usage: node scripts/build-wasm.mjs [--component <excel|docx|pptx|pdf|office|email|ical|chart|image|render|diagram>] [--minify] [--verify-only] [--toolchain <nightly>] [--out-dir <dir>]'
+      'Usage: node scripts/build-wasm.mjs [--component <excel|docx|pptx|pdf|office|email|ical|chart|image|render>] [--minify] [--no-build-std] [--verify-only] [--toolchain <nightly>] [--out-dir <dir>]'
     );
     process.exit(0);
   } else {
@@ -155,10 +157,20 @@ for (const comp of selected) {
     '--bin',
     comp.bin,
   ];
+  const env = { ...process.env };
+  const extraFlags = ['-C target-feature=+simd128,+extended-const'];
+  if (useBuildStd) {
+    cargoArgs.push('-Z', 'build-std=std,panic_abort', '-Z', 'build-std-features=optimize_for_size');
+    extraFlags.push('-Zlocation-detail=none');
+  }
+  env.RUSTFLAGS = env.RUSTFLAGS
+    ? `${env.RUSTFLAGS} ${extraFlags.join(' ')}`
+    : extraFlags.join(' ');
 
   console.log(`[toolbox-office] (${comp.id}) cargo ${cargoArgs.join(' ')}`);
   const res = spawnSync('cargo', cargoArgs, {
     cwd: repoRoot,
+    env,
     stdio: 'inherit',
     shell: process.platform === 'win32',
   });

@@ -21,8 +21,7 @@ ical = ["dep:csv", "dep:calcard"]
 chart = ["dep:csv"]
 img = ["dep:image", "dep:qrcode", "dep:lopdf", "dep:rxing"]
 svg-raster = ["dep:resvg", "dep:dejavu"]
-render = ["dep:hayro", "dep:image", "svg-raster"]
-diagram = ["dep:mermaid-rs-renderer", "dep:graphviz-pure", "svg-raster"]
+render = ["dep:hayro", "dep:image", "dep:mermaid-rs-renderer", "dep:graphviz-pure", "svg-raster"]
 
 [[bin]]
 name = "office"
@@ -73,11 +72,6 @@ required-features = ["img"]
 name = "render"
 path = "src/bin/render.rs"
 required-features = ["render"]
-
-[[bin]]
-name = "diagram"
-path = "src/bin/diagram.rs"
-required-features = ["diagram"]
 
 [dependencies]
 nanocell-init-cwd = { path = "../init-cwd" }
