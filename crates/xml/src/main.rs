@@ -1,3 +1,7 @@
+mod html2md;
+mod html_common;
+mod htmlq;
+
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -3028,6 +3032,10 @@ fn main() {
     let res = match prog {
         "xmllint" => run_xmllint(args, &mut sin, &mut sout, &mut serr),
         "xmlstarlet" | "xml" => run_xmlstarlet(args, &mut sin, &mut sout, &mut serr),
+        "htmlq" => htmlq::run_htmlq(args, &mut sin, &mut sout)
+            .map_err(|e| CliErr { code: e.code, msg: e.msg }),
+        "html2md" => html2md::run_html2md(args, &mut sin, &mut sout)
+            .map_err(|e| CliErr { code: e.code, msg: e.msg }),
         _ => run_xmllint(args, &mut sin, &mut sout, &mut serr),
     };
     let _ = sout.flush();

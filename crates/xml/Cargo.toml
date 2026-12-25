@@ -5,13 +5,16 @@ name = "nanocell-xml"
 version = "0.3.0"
 edition = "2024"
 license = "MIT"
-description = "Pure-Rust WASI 0.3 multicall XML CLI (xmllint, xmlstarlet) for Nanocell and WASI 0.3 runtimes"
+description = "Pure-Rust WASI 0.3 multicall XML & HTML5 CLI (xmllint, xmlstarlet, htmlq, html2md) for Nanocell and WASI 0.3 runtimes"
 
 [dependencies]
+dom_smoothie = "0.20"
 encoding_rs = "0.8"
+fluent-uri = "0.4"
 lexopt = "0.3"
 nanocell-init-cwd = { path = "../init-cwd" }
 quick-xml = { version = "0.43", features = ["encoding"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 sxd-document = "0.3.2"
 sxd-xpath = "0.4.2"
 
