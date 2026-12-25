@@ -12,6 +12,7 @@ on:
       - 'scripts/build-upstream-toolbox-wasm.mjs'
       - 'scripts/optimize-toolbox-wasm.mjs'
       - 'scripts/package-toolbox.mjs'
+      - 'scripts/publish-toolbox-oci.mjs'
       - 'scripts/plan-toolbox-build.mjs'
       - 'packages/toolbox-office/scripts/build-wasm.mjs'
       - 'packages/toolbox-typst/scripts/build-wasm.mjs'
@@ -21,6 +22,7 @@ on:
     paths:
       - 'scripts/build-upstream-toolbox-wasm.mjs'
       - 'scripts/package-toolbox.mjs'
+      - 'scripts/publish-toolbox-oci.mjs'
       - 'scripts/plan-toolbox-build.mjs'
       - '.github/actions/setup-wasi-toolchain/**'
       - '.github/workflows/toolbox.yml'
@@ -50,6 +52,11 @@ on:
         default: 'nightly'
       publish_prerelease:
         description: 'Publish next immutable `toolbox-v<x>.<y>.<z>` GitHub Pre-release (auto-increments z)'
+        required: false
+        type: boolean
+        default: true
+      publish_oci:
+        description: 'Publish WASI 0.3 WIT packages & components to GHCR via `wkg oci push` (versioned tags only)'
         required: false
         type: boolean
         default: true
@@ -269,6 +276,7 @@ jobs:
     name: Assemble & Publish Versioned Toolbox
     permissions:
       contents: write
+      packages: write
     needs: [detect, build-base, build-office, build-typst, build-upstream]
     if: >-
       ${{
@@ -340,7 +348,7 @@ jobs:
           merge-multiple: false
           path: dist/toolbox-overrides
 
-      - name: Merge rebuilt .wasm overrides and verify all 26 components
+      - name: Merge rebuilt .wasm overrides and verify all 28 components
         run: |
           mkdir -p packages/toolbox/wasm packages/toolbox-office/wasm packages/toolbox-typst/wasm
           for dir in toolbox-wasm-base toolbox-wasm-upstream; do
@@ -358,6 +366,26 @@ jobs:
           node scripts/package-toolbox.mjs --verify-only
           node packages/toolbox-office/scripts/build-wasm.mjs --verify-only
           node packages/toolbox-typst/scripts/build-wasm.mjs --verify-only
+
+      - name: Install wasm-tools & wkg for Component Model validation & OCI publishing
+        run: |
+          WASM_TOOLS_VER="1.264.0"
+          WKG_VER="0.16.3"
+          curl -fsSL "https://github.com/bytecodealliance/wasm-tools/releases/download/v${WASM_TOOLS_VER}/wasm-tools-${WASM_TOOLS_VER}-x86_64-linux.tar.gz" \
+            | tar -xz -C /tmp
+          install -m 755 "/tmp/wasm-tools-${WASM_TOOLS_VER}-x86_64-linux/wasm-tools" /usr/local/bin/wasm-tools
+          curl -fsSL "https://github.com/bytecodealliance/wasm-pkg-tools/releases/download/v${WKG_VER}/wkg-x86_64-unknown-linux-gnu" \
+            -o /usr/local/bin/wkg
+          chmod +x /usr/local/bin/wkg
+          wasm-tools --version
+          wkg --version
+
+      - name: Validate all 28 WASI 0.3 components & build WIT packages
+        run: |
+          for f in packages/toolbox/wasm/*.wasm packages/toolbox-office/wasm/*.wasm packages/toolbox-typst/wasm/*.wasm; do
+            wasm-tools validate "$f"
+          done
+          node scripts/publish-toolbox-oci.mjs --build-wit-only --strict-validate --out-dir dist/toolbox-release/wit
 
       - name: Package versioned toolbox bundles & compute SHA256SUMS.txt
         env:
@@ -435,3 +463,20 @@ jobs:
               --notes "$NOTES" \
               --prerelease
           fi
+
+      - name: Publish WASI 0.3 WIT packages & components to GHCR (wkg OCI)
+        if: >-
+          ${{
+            (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+            (github.event_name == 'workflow_dispatch' && inputs.publish_oci)
+          }}
+        env:
+          WKG_OCI_USERNAME: ${{ github.actor }}
+          WKG_OCI_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          TOOLBOX_VER: ${{ steps.ver.outputs.version }}
+        run: |
+          node scripts/publish-toolbox-oci.mjs \
+            --version "$TOOLBOX_VER" \
+            --strict-validate \
+            --no-latest \
+            --out-dir dist/toolbox-release/wit

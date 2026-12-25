@@ -1,0 +1,12 @@
+package nanocell:wac-demo-composed@0.1.0;
+
+let chart = new nanocell-wasm:chart { ... };
+let diagram = new nanocell-wasm:diagram { ... };
+
+let app = new nanocell:wac-demo {
+    "nanocell:office/chart@0.1.0": chart["nanocell:office/chart@0.1.0"],
+    "nanocell:office/diagram@0.1.0": diagram["nanocell:office/diagram@0.1.0"],
+    ...
+};
+
+export app["wasi:cli/run@0.3.0"];
