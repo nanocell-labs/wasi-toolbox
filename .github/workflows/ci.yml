@@ -17,6 +17,142 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  detect-wasi:
+    name: Detect Affected WASI Components
+    runs-on: ubuntu-latest
+    outputs:
+      base_components: ${{ steps.plan.outputs.base_components }}
+      office_components: ${{ steps.plan.outputs.office_components }}
+      build_typst: ${{ steps.plan.outputs.build_typst }}
+      toolchain: ${{ steps.plan.outputs.toolchain }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Plan incremental WASI overrides for CI
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node scripts/plan-toolbox-build.mjs --mode ci --github-output "$GITHUB_OUTPUT"
+
+  build-wasi-base:
+    name: Build WASI Base Overrides
+    needs: [detect-wasi]
+    if: ${{ needs.detect-wasi.outputs.base_components != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup WASI 0.3 toolchain
+        uses: ./.github/actions/setup-wasi-toolchain
+        with:
+          toolchain: ${{ needs.detect-wasi.outputs.toolchain }}
+          cache-key: ci-toolbox-base
+          workspaces: |
+            .
+            wasi/find
+            wasi/jaq
+            wasi/archive
+            wasi/bc
+            wasi/strings
+            wasi/utils
+            wasi/xml
+            wasi/git
+
+      - name: Cross-compile & optimize affected base components
+        env:
+          COMPONENTS: ${{ needs.detect-wasi.outputs.base_components }}
+          NIGHTLY_TOOLCHAIN: ${{ needs.detect-wasi.outputs.toolchain }}
+        run: |
+          node scripts/build-toolbox-wasm.mjs \
+            --component "$COMPONENTS" \
+            --toolchain "$NIGHTLY_TOOLCHAIN" \
+            --out-dir dist/ci-wasi-overrides/base
+
+      - name: Upload base WASI overrides
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-wasi-overrides-base
+          path: dist/ci-wasi-overrides/base/*.wasm
+          if-no-files-found: error
+
+  build-wasi-office:
+    name: Build WASI Office Overrides
+    needs: [detect-wasi]
+    if: ${{ needs.detect-wasi.outputs.office_components != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup WASI 0.3 toolchain
+        uses: ./.github/actions/setup-wasi-toolchain
+        with:
+          toolchain: ${{ needs.detect-wasi.outputs.toolchain }}
+          cache-key: ci-toolbox-office
+          workspaces: wasi/office
+
+      - name: Cross-compile & optimize affected office components
+        env:
+          COMPONENTS: ${{ needs.detect-wasi.outputs.office_components }}
+          NIGHTLY_TOOLCHAIN: ${{ needs.detect-wasi.outputs.toolchain }}
+        run: |
+          node packages/toolbox-office/scripts/build-wasm.mjs \
+            --component "$COMPONENTS" \
+            --toolchain "$NIGHTLY_TOOLCHAIN" \
+            --minify \
+            --out-dir dist/ci-wasi-overrides/office
+
+      - name: Upload office WASI overrides
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-wasi-overrides-office
+          path: dist/ci-wasi-overrides/office/*.wasm
+          if-no-files-found: error
+
+  build-wasi-typst:
+    name: Build WASI Typst Override
+    needs: [detect-wasi]
+    if: ${{ needs.detect-wasi.outputs.build_typst == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup WASI 0.3 toolchain
+        uses: ./.github/actions/setup-wasi-toolchain
+        with:
+          toolchain: ${{ needs.detect-wasi.outputs.toolchain }}
+          cache-key: ci-toolbox-typst
+          workspaces: wasi/typst
+
+      - name: Cross-compile & optimize typst.wasm
+        env:
+          NIGHTLY_TOOLCHAIN: ${{ needs.detect-wasi.outputs.toolchain }}
+        run: |
+          node packages/toolbox-typst/scripts/build-wasm.mjs \
+            --toolchain "$NIGHTLY_TOOLCHAIN" \
+            --minify \
+            --out-dir dist/ci-wasi-overrides/typst
+
+      - name: Upload typst WASI override
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-wasi-overrides-typst
+          path: dist/ci-wasi-overrides/typst/typst.wasm
+          if-no-files-found: error
+
   rust-host-tests:
     name: Rust host tests (curl, xh, wasi-init-cwd)
     runs-on: ubuntu-latest
@@ -40,6 +176,8 @@ jobs:
 
   node-packages:
     name: Build, verify, and test npm toolbox packages
+    needs: [detect-wasi, build-wasi-base, build-wasi-office, build-wasi-typst]
+    if: ${{ always() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -59,6 +197,27 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NANOCELL_TOOLBOX_REPO: ${{ github.repository }}
         run: node scripts/fetch-toolbox.mjs --suite all --fallback-previous
+
+      - name: Overlay base WASI overrides
+        if: ${{ needs.detect-wasi.outputs.base_components != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-wasi-overrides-base
+          path: packages/toolbox/wasm
+
+      - name: Overlay office WASI overrides
+        if: ${{ needs.detect-wasi.outputs.office_components != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-wasi-overrides-office
+          path: packages/toolbox-office/wasm
+
+      - name: Overlay typst WASI override
+        if: ${{ needs.detect-wasi.outputs.build_typst == 'true' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-wasi-overrides-typst
+          path: packages/toolbox-typst/wasm
 
       - name: Verify WASI 0.3 toolbox bundles
         run: |
